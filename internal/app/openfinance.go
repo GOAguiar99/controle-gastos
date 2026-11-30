@@ -592,6 +592,12 @@ func (s *Service) decide(cands []ofCand) ([]OFRow, error) {
 	if err != nil {
 		return nil, err
 	}
+	// the card the purchases go on: a fatura total naming another bank
+	// ("Fatura Bradesco") is another card's bill and no conflict
+	card, hasCard, err := s.chargeCard(0)
+	if err != nil {
+		return nil, err
+	}
 	used := map[int64]bool{}
 	usedOcc := map[string]bool{}
 	var rows []OFRow
@@ -609,7 +615,7 @@ func (s *Service) decide(cands []ofCand) ([]OFRow, error) {
 			continue
 		}
 		if c.tx.Payment == finance.Credit {
-			if e, ok := ofLooseBill(existing, c.tx.Date); ok {
+			if e, ok := ofLooseBill(existing, c.tx.Date, card, hasCard); ok {
 				r.Status, r.Note, r.keepTrying = OFDuplicate, "a fatura deste mês já está lançada como valor total ("+finance.BRL(e.Amount)+" em "+e.Date.Format("02/01")+"): apague o total para importar as compras", true
 				rows = append(rows, r)
 				continue
@@ -694,11 +700,15 @@ func ofSameTx(existing []finance.Entry, c ofCand, used, mine map[int64]bool) (fi
 	return finance.Entry{}, false
 }
 
-// ofLooseBill finds a whole fatura entered as one expense (no card) due in
-// the 50 days after a purchase.
-func ofLooseBill(existing []finance.Entry, purchase time.Time) (finance.Entry, bool) {
+// ofLooseBill finds a whole fatura of this card entered as one expense (no
+// card) due in the 50 days after a purchase. With a card known, a total
+// naming another bank ("Fatura Bradesco") is not this card's bill.
+func ofLooseBill(existing []finance.Entry, purchase time.Time, card finance.CreditCard, hasCard bool) (finance.Entry, bool) {
 	for _, e := range existing {
 		if e.Projected || e.StatementRest || e.Kind != finance.Expense || e.CardID != 0 || !isBillTotal(e.Category) {
+			continue
+		}
+		if hasCard && !billOfCard(e.Description, card) {
 			continue
 		}
 		if days := e.Date.Sub(purchase).Hours() / 24; days >= 0 && days <= 50 {

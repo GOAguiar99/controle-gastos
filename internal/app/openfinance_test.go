@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"controle-gastos/internal/db"
 	"controle-gastos/internal/db/dbtest"
 	"controle-gastos/internal/finance"
 )
@@ -601,4 +602,54 @@ func TestOpenFinanceSyncsWithoutReview(t *testing.T) {
 	if err != nil || res.Imported != 1 || res.Items[0].Error != "" {
 		t.Fatalf("first automatic sync: %+v %v", res, err)
 	}
+}
+
+// A fatura total of another bank ("Fatura Bradesco") does not hold back the
+// purchases of the connected card; one of this card ("Fatura Nubank") does.
+func TestOpenFinanceOtherBankTotal(t *testing.T) {
+	s := newSvc(t)
+	f := newFakeOF()
+	s.SetOpenFinance(f)
+	f.addItem(s, "item-00000001")
+	f.accounts["item-00000001"] = []OFAccount{{ID: "card", Type: "CREDIT"}}
+	f.txs["card"] = []OFTransaction{
+		ofTx("oct", "2026-10-10", "DEBIT", 25, "Padaria"),  // near the Nubank total
+		ofTx("sep", "2026-09-10", "DEBIT", 30, "Farmácia"), // near the Bradesco total only
+	}
+	if _, err := s.SaveCard(CardIn{Name: "Nubank", ClosingDay: 3, DueDay: 10, Active: true}); err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range []struct{ date, desc string }{{"2026-10-20", "Fatura Bradesco"}, {"2026-11-05", "Fatura Nubank Gabriel"}} {
+		// as old data: totals entered without the card
+		if _, err := s.st.InsertTx(dbTotal(t, s, x.date, x.desc)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	it, err := s.LinkOpenFinance("item-00000001", time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := s.PreviewOpenFinance(it.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]OFRow{}
+	for _, r := range p.Rows {
+		got[r.ID] = r
+	}
+	if r := got["pluggy:sep"]; r.Status != OFNew {
+		t.Errorf("held back by another bank's total: %+v", r)
+	}
+	if r := got["pluggy:oct"]; r.Status != OFDuplicate || !strings.Contains(r.Note, "valor total") {
+		t.Errorf("this card's total: %+v", r)
+	}
+}
+
+func dbTotal(t *testing.T, s *Service, date, desc string) db.TxInput {
+	t.Helper()
+	c, ok, err := s.findCategory(finance.Expense, "Fatura cartão")
+	if err != nil || !ok {
+		t.Fatalf("category: %v", err)
+	}
+	return db.TxInput{Kind: finance.Expense, Date: d(date), Amount: 90000, CategoryID: c.ID, Description: desc, Payment: finance.Credit}
 }
