@@ -72,6 +72,20 @@ type App struct {
 	pluggies map[string]*Pluggy
 }
 
+// memberNames reads the names of a ledger's members (only when needed).
+func (a *App) memberNames(ctx context.Context, ledgerID int64) func() ([]string, error) {
+	return func() ([]string, error) {
+		ms, err := a.db.Members(ctx, ledgerID)
+		names := make([]string, 0, len(ms))
+		for _, m := range ms {
+			if m.Name != "" {
+				names = append(names, m.Name)
+			}
+		}
+		return names, err
+	}
+}
+
 // openFinanceClient returns the client for a Pluggy account, reusing it (and
 // its 2-hour API key) across requests.
 func (a *App) openFinanceClient(clientID, secret string) OpenFinance {
@@ -116,7 +130,7 @@ func (a *App) Today() time.Time { return finance.DateOnly(a.now().In(a.loc)) }
 // reach that ledger's rows.
 func (a *App) For(ctx context.Context, actor Actor) *Service {
 	return New(a.db.Ledger(actor.LedgerID).WithContext(ctx).WithUser(actor.User.ID), a.loc).withClock(a.now).withFX(a.FX).
-		withOF(actor.User.OpenFinance && a.Sealer != nil, a.openFinanceClient, a.Sealer)
+		withOF(actor.User.OpenFinance && a.Sealer != nil, a.openFinanceClient, a.Sealer).withMembers(a.memberNames(ctx, actor.LedgerID))
 }
 
 // AllowList parses "a@x.com, b@y.com" into an AllowEmail func; "*" allows

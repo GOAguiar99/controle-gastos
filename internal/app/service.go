@@ -50,6 +50,7 @@ type Service struct {
 	// Open Finance per person: allowed by an admin for the acting user; the
 	// client comes from the wallet's own credentials (ofFactory, sealer).
 	ofAllowed bool
+	members   func() ([]string, error) // names of the wallet's members (household transfers)
 	ofTried   bool
 	ofFactory func(clientID, secret string) OpenFinance
 	sealer    *Sealer
@@ -78,6 +79,11 @@ func (s *Service) SetOpenFinance(o OpenFinance) { s.of, s.ofAllowed, s.ofTried =
 func (s *Service) SetOpenFinanceAccess(allowed bool, factory func(clientID, secret string) OpenFinance, sealer *Sealer) {
 	s.ofAllowed, s.ofFactory, s.sealer, s.of, s.ofTried = allowed, factory, sealer, nil, false
 }
+
+// SetMembers sets how to read the wallet's members' names (tests).
+func (s *Service) SetMembers(f func() ([]string, error)) { s.members = f }
+
+func (s *Service) withMembers(f func() ([]string, error)) *Service { s.members = f; return s }
 
 func (s *Service) withOF(allowed bool, factory func(clientID, secret string) OpenFinance, sealer *Sealer) *Service {
 	s.SetOpenFinanceAccess(allowed, factory, sealer)

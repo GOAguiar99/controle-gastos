@@ -994,6 +994,7 @@ func (s *Server) profileData(r *http.Request, tab string) (page, error) {
 			return nil, err
 		}
 		data["OFAccount"] = acc
+		data["OFHousehold"] = strings.Join(svcOf(r).OpenFinanceHousehold(), "\n")
 		data["OFItems"] = items
 		data["OFToday"] = svcOf(r).Today().Format("2006-01-02")
 		data["PluggyJS"], data["PluggySRI"] = pluggyConnectJS, pluggyConnectSRI

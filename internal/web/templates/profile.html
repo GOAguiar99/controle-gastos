@@ -345,6 +345,15 @@
       {{if .OFSandbox}}<p class="hint">Dev: MeuPluggy (seus bancos) ou Fluxo Open Finance (testes, CPF <code>761.092.776-73</code>).</p>{{end}}
     </form>
   </article>
+
+  <details class="card more-details" id="pessoas"{{if not .OFHousehold}} open{{end}}>
+    <summary>Pessoas da casa <small class="muted">transferências com elas não contam</small></summary>
+    <form method="post" action="/config/open-finance/pessoas" class="form">
+      <label>Uma por linha: nome completo ou CPF/CNPJ<textarea name="people" rows="3" placeholder="Ex.: Carolina Bassi">{{.OFHousehold}}</textarea></label>
+      <button class="btn">Salvar</button>
+    </form>
+    <p class="hint">Em gestão conjunta, um Pix entre vocês só move dinheiro que já está contado (o salário dela é receita, as contas são gastos). Quem está na carteira entra sozinho.</p>
+  </details>
   {{end}}
 
   <details class="card more-details">
@@ -352,7 +361,8 @@
     <ul class="of-how">
       <li>Só leitura: o app não faz pagamentos nem transferências.</li>
       <li>Entra sozinho a cada 3 h, inclusive as compras da fatura aberta. Por padrão, só as <b>compras do cartão</b>; a conta corrente é opcional (⋯ → Incluir conta corrente).</li>
-      <li>Não entram: pagamento da fatura, transferências entre suas contas, investimentos e pendentes (até confirmarem).</li>
+      <li>Não entram: pagamento da fatura, transferências entre suas contas ou com pessoas da casa, investimentos e pendentes da conta.</li>
+      <li>Conta fixa ou receita já lançada no mês (luz, gás, condomínio, salário…) não se repete, mesmo com valor diferente.</li>
       <li>O que já está no app não se repete. Para tirar algo, apague o lançamento: ele não volta.</li>
       <li>Categoria errada? Troque: o app passa a usar a sua escolha para o estabelecimento.</li>
     </ul>

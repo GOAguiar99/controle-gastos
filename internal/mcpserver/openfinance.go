@@ -23,15 +23,19 @@ type ofItemOut struct {
 }
 
 type ofItemsOut struct {
-	Allowed bool        `json:"allowed" jsonschema:"o administrador liberou o Open Finance para esta conta"`
-	Account bool        `json:"account" jsonschema:"a conta Pluggy (Meu Pluggy) da carteira está cadastrada; cadastrar é só no app, em Perfil → Open Finance"`
-	Enabled bool        `json:"enabled" jsonschema:"liberado e com conta cadastrada: pode conectar bancos e sincronizar"`
-	Items   []ofItemOut `json:"items"`
+	Allowed   bool        `json:"allowed" jsonschema:"o administrador liberou o Open Finance para esta conta"`
+	Account   bool        `json:"account" jsonschema:"a conta Pluggy (Meu Pluggy) da carteira está cadastrada; cadastrar é só no app, em Perfil → Open Finance"`
+	Household []string    `json:"household" jsonschema:"pessoas da casa: transferências com elas não contam (além dos membros da carteira)"`
+	Enabled   bool        `json:"enabled" jsonschema:"liberado e com conta cadastrada: pode conectar bancos e sincronizar"`
+	Items     []ofItemOut `json:"items"`
 }
 
 func (t *tools) listOpenFinance(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, ofItemsOut, error) {
 	svc := t.svcFor(ctx)
-	out := ofItemsOut{Allowed: svc.OpenFinanceAllowed(), Enabled: svc.OpenFinanceEnabled(), Items: []ofItemOut{}}
+	out := ofItemsOut{Allowed: svc.OpenFinanceAllowed(), Enabled: svc.OpenFinanceEnabled(), Items: []ofItemOut{}, Household: svc.OpenFinanceHousehold()}
+	if out.Household == nil {
+		out.Household = []string{}
+	}
 	if acc, err := svc.OpenFinanceAccount(); err == nil {
 		out.Account = acc.Configured
 	}
@@ -159,4 +163,15 @@ func (t *tools) setOpenFinanceBank(ctx context.Context, _ *mcp.CallToolRequest, 
 		return nil, okOut{}, toolErr(err)
 	}
 	return nil, okOut{OK: true}, nil
+}
+
+type householdIn struct {
+	People []string `json:"people" jsonschema:"nomes completos ou CPF/CNPJ; substitui a lista (vazia apaga)"`
+}
+
+func (t *tools) setOpenFinanceHousehold(ctx context.Context, req *mcp.CallToolRequest, in householdIn) (*mcp.CallToolResult, ofItemsOut, error) {
+	if err := t.svcFor(ctx).SetOpenFinanceHousehold(in.People); err != nil {
+		return nil, ofItemsOut{}, toolErr(err)
+	}
+	return t.listOpenFinance(ctx, req, struct{}{})
 }

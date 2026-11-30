@@ -485,6 +485,10 @@ func (s *Service) ofRows(it db.OpenFinanceItem) (status string, rows []OFRow, er
 	if err != nil {
 		return pi.Status, nil, err
 	}
+	household, err := s.householdNames()
+	if err != nil {
+		return pi.Status, nil, err
+	}
 	var cands []ofCand
 	for _, a := range accounts {
 		if !strings.EqualFold(a.Type, "CREDIT") && !it.BankEnabled {
@@ -495,7 +499,7 @@ func (s *Service) ofRows(it db.OpenFinanceItem) (status string, rows []OFRow, er
 			return pi.Status, nil, err
 		}
 		for _, t := range txs {
-			cands = append(cands, s.ofCandidate(a, t, it.ImportFrom))
+			cands = append(cands, s.ofCandidate(a, t, it.ImportFrom, household))
 		}
 	}
 	rows, err = s.decide(cands)
@@ -514,7 +518,7 @@ type ofCand struct {
 	card     bool
 }
 
-func (s *Service) ofCandidate(a OFAccount, t OFTransaction, importFrom time.Time) ofCand {
+func (s *Service) ofCandidate(a OFAccount, t OFTransaction, importFrom time.Time, household []string) ofCand {
 	c := ofCand{ext: ofExternalPrefix + t.ID, category: t.Category}
 	date := ofDate(t.Date, s.loc)
 	credit := strings.EqualFold(a.Type, "CREDIT")
@@ -579,6 +583,8 @@ func (s *Service) ofCandidate(a OFAccount, t OFTransaction, importFrom time.Time
 		switch {
 		case isInvestment(t.Category, desc):
 			c.skip = "aplicação ou resgate de investimento (o dinheiro continua seu)"
+		case isHouseholdTransfer(t, desc, out, household):
+			c.skip = "transferência com pessoa da casa (a renda dela já entra nas receitas)"
 		case isOwnTransfer(a, t, desc, out):
 			c.skip = "transferência entre contas suas"
 		case out && isBillPayment(t.Category, desc):
@@ -764,6 +770,20 @@ func (s *Service) decide(cands []ofCand) ([]OFRow, error) {
 	}
 	used := map[int64]bool{}
 	usedOcc := map[string]bool{}
+	recs, err := s.st.Recurrences()
+	if err != nil {
+		return nil, err
+	}
+	fixed := ofFixedCategories(recs)
+	// real entries already in the app (not from Open Finance) by kind,
+	// category and month: a fixed bill or income already entered that month
+	entered := map[string]finance.Entry{}
+	for _, e := range existing {
+		if e.Projected || e.StatementRest || e.ID == 0 || mine[e.ID] {
+			continue
+		}
+		entered[ofMonthKey(e.Kind, e.CategoryID, finance.MonthOf(e.Date))] = e
+	}
 	var rows []OFRow
 	for _, c := range todo {
 		r := OFRow{ID: c.ext, Card: c.card, Date: c.tx.Date, Description: c.tx.Description, Amount: c.tx.Amount, Kind: c.tx.Kind, Payment: c.tx.Payment}
@@ -785,7 +805,21 @@ func (s *Service) decide(cands []ofCand) ([]OFRow, error) {
 				continue
 			}
 		}
-		if e, ok := ofOccurrence(existing, c.tx, usedOcc); ok {
+		// on the account, a fixed bill or income (a category with a recurrence:
+		// Luz, Gás, Condomínio, salário…) already entered that month is the
+		// same one, whatever its value: estimates rarely match the bill
+		cat, catName := s.ofCategory(c, guess, recs)
+		if !c.card && cat.ID != 0 {
+			if rec, ok := fixed[ofCatKey(c.tx.Kind, cat.ID)]; ok {
+				if e, ok := entered[ofMonthKey(c.tx.Kind, cat.ID, finance.MonthOf(c.tx.Date))]; ok {
+					r.Status, r.Category = OFDuplicate, catName
+					r.Note = catName + " de " + finance.MonthOf(c.tx.Date).Label() + " já está lançado (" + finance.BRL(e.Amount) + ", " + e.Description + "; recorrência " + rec.Description + ")"
+					rows = append(rows, r)
+					continue
+				}
+			}
+		}
+		if e, ok := ofOccurrence(existing, c.tx, usedOcc, cat.ID); ok {
 			rec, err := s.Recurrence(e.RecurrenceID)
 			if err != nil {
 				return nil, err
@@ -808,21 +842,7 @@ func (s *Service) decide(cands []ofCand) ([]OFRow, error) {
 		// Pluggy's category, usually sharper than history; then the latest
 		// purchase with the same description; else Outros
 		in := c.tx
-		in.Category = CategoryRef{Name: "Outros", Create: true}
-		g, guessed := guess(c.tx.Description)
-		guessed = guessed && in.Kind == finance.Expense
-		pc, mapped := s.pluggyCategory(in.Kind, c.category)
-		switch {
-		case guessed && strings.HasPrefix(g.From, "memória:"):
-			in.Category, r.Category = CategoryRef{ID: g.ID}, g.Name
-		case mapped:
-			in.Category, r.Category = CategoryRef{ID: pc.ID}, pc.Name
-		case guessed:
-			in.Category, r.Category = CategoryRef{ID: g.ID}, g.Name
-		}
-		if r.Category == "" {
-			r.Category = "Outros"
-		}
+		in.Category, r.Category = cat, catName
 		row, err := s.txInput(in)
 		if err != nil {
 			return nil, err
@@ -885,10 +905,17 @@ func ofLooseBill(existing []finance.Entry, purchase time.Time, card finance.Cred
 	return finance.Entry{}, false
 }
 
-func ofOccurrence(existing []finance.Entry, in TxIn, used map[string]bool) (finance.Entry, bool) {
+// ofOccurrence finds the projected recurrence occurrence a bank transaction
+// pays: same kind, ±7 days and value within 10%; or, when the transaction's
+// category is the recurrence's (categoryID != 0), the occurrence of the same
+// month whatever the value (a bill that varies: luz, gás).
+func ofOccurrence(existing []finance.Entry, in TxIn, used map[string]bool, categoryID int64) (finance.Entry, bool) {
 	for _, e := range existing {
 		if !e.Projected || e.Forecast || e.RecurrenceID == 0 || e.Kind != in.Kind || used[occKey(e)] {
 			continue
+		}
+		if categoryID != 0 && e.CategoryID == categoryID && finance.MonthOf(e.Date) == finance.MonthOf(in.Date) {
+			return e, true
 		}
 		if days := e.Date.Sub(in.Date).Hours() / 24; days < -7 || days > 7 {
 			continue
@@ -898,6 +925,72 @@ func ofOccurrence(existing []finance.Entry, in TxIn, used map[string]bool) (fina
 		}
 	}
 	return finance.Entry{}, false
+}
+
+func ofCatKey(kind finance.Kind, categoryID int64) string { return fmt.Sprint(kind, "/", categoryID) }
+
+func ofMonthKey(kind finance.Kind, categoryID int64, m finance.Month) string {
+	return fmt.Sprint(kind, "/", categoryID, "/", m)
+}
+
+// ofFixedCategories maps each category with an active recurrence (a fixed
+// bill or income) to that recurrence.
+func ofFixedCategories(recs []finance.Recurrence) map[string]finance.Recurrence {
+	out := map[string]finance.Recurrence{}
+	for _, r := range recs {
+		if r.Active && !r.Pending {
+			out[ofCatKey(r.Kind, r.CategoryID)] = r
+		}
+	}
+	return out
+}
+
+// ofMerchant is the other side of a bank transaction: "Transferência
+// enviada pelo Pix|COPEL DISTRIBUICAO S.A." → "COPEL DISTRIBUICAO S.A.".
+// Card purchases have no "|" and are the merchant already.
+func ofMerchant(desc string) string {
+	if _, after, ok := strings.Cut(desc, "|"); ok && strings.TrimSpace(after) != "" {
+		return strings.TrimSpace(after)
+	}
+	return desc
+}
+
+// genericWords never identify a recurrence by themselves.
+var genericWords = map[string]bool{"salario": true, "pagamento": true, "transferencia": true, "conta": true, "fatura": true,
+	"mensal": true, "ajuda": true, "custo": true, "liquido": true, "energia": true, "eletrica": true, "honorarios": true}
+
+// ofCategory picks the category of a transaction being imported: what the
+// user taught for the merchant (a correction) wins; then, on the account, a
+// recurrence whose name the other side carries ("Tractian Tecnologia" →
+// TRACTIAN · Salário); then Pluggy's category; then the latest entry with the
+// same merchant; else Outros.
+func (s *Service) ofCategory(c ofCand, guess func(string) (catGuess, bool), recs []finance.Recurrence) (CategoryRef, string) {
+	merchant := ofMerchant(c.tx.Description)
+	g, guessed := guess(merchant)
+	guessed = guessed && c.tx.Kind == finance.Expense
+	if guessed && strings.HasPrefix(g.From, "memória:") {
+		return CategoryRef{ID: g.ID}, g.Name
+	}
+	if !c.card {
+		other := " " + descKey(merchant) + " "
+		for _, r := range recs {
+			if !r.Active || r.Pending || r.Kind != c.tx.Kind {
+				continue
+			}
+			for _, w := range strings.Fields(descKey(r.Description + " " + r.Category)) {
+				if len(w) >= 4 && !genericWords[w] && strings.Contains(other, " "+w+" ") {
+					return CategoryRef{ID: r.CategoryID}, r.Category
+				}
+			}
+		}
+	}
+	if pc, ok := s.pluggyCategory(c.tx.Kind, c.category); ok {
+		return CategoryRef{ID: pc.ID}, pc.Name
+	}
+	if guessed {
+		return CategoryRef{ID: g.ID}, g.Name
+	}
+	return CategoryRef{Name: "Outros", Create: true}, "Outros"
 }
 
 func abs64(v int64) int64 {
@@ -968,7 +1061,7 @@ func (a *App) SyncAllOpenFinance(ctx context.Context) (ledgers, imported int, er
 		if u, uerr := a.db.User(ctx, creds.CreatedBy); uerr != nil || !u.OpenFinance || u.Suspended {
 			continue
 		}
-		svc := New(st, a.loc).withClock(a.now).withFX(a.FX).withOF(true, a.openFinanceClient, a.Sealer)
+		svc := New(st, a.loc).withClock(a.now).withFX(a.FX).withOF(true, a.openFinanceClient, a.Sealer).withMembers(a.memberNames(ctx, id))
 		res, serr := svc.SyncOpenFinance()
 		if serr != nil { // keep going: one ledger must not stop the others
 			err = errors.Join(err, fmt.Errorf("carteira %d: %w", id, serr))

@@ -232,3 +232,12 @@ func (s *Server) deletePluggyAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	profileDone(w, r, tabBanks, "Conta Pluggy removida")
 }
+
+// saveHousehold stores the people of the house (one per line).
+func (s *Server) saveHousehold(w http.ResponseWriter, r *http.Request) {
+	if err := svcOf(r).SetOpenFinanceHousehold(strings.Split(r.FormValue("people"), "\n")); err != nil {
+		s.fail(w, err)
+		return
+	}
+	profileDone(w, r, tabBanks, "Pessoas da casa salvas: as transferências com elas não contam")
+}
