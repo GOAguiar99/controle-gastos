@@ -112,6 +112,10 @@ ids only, no RLS). Tests use a fake `app.OpenFinance`; `pluggyURL` points the re
 The MCP endpoint is `/mcp/{token}`: each link belongs to one user and ledger and can be revoked from
 the profile. That route skips the session and cross-origin middleware; the secret token is its only auth.
 
+Budget (`internal/finance/budget.go`, `internal/app/budget.go`): ledger setting `budget_monthly_cents` on
+`Entry.Variable()` spending by purchase date; Monday–Sunday weeks clipped to the month, leftover carried forward;
+`get_budget`/`set_budget` on MCP.
+
 Metrics (`internal/metrics`) are served only on `METRICS_ADDR` (loopback, refused otherwise) and
 scraped by Grafana Alloy (`deploy/monitoring/`). Label only with bounded values: the route pattern
 (`metrics.Route` wraps the mux), status code, tool or event name; never a URL, id, email or token.

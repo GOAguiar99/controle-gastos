@@ -960,6 +960,7 @@ func (s *Server) profileData(r *http.Request, tab string) (page, error) {
 			}
 		}
 		data["Limits"], data["IncomeCats"], data["ExpenseCats"] = st.Limits(), inc, exp
+		data["BudgetTarget"] = svcOf(r).BudgetTarget()
 		rules, err := st.CategoryRules()
 		if err != nil {
 			return nil, err
@@ -1020,6 +1021,28 @@ func (s *Server) saveLimits(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	profileDone(w, r, tabPrefs, "Limites salvos")
+}
+
+func (s *Server) saveBudget(w http.ResponseWriter, r *http.Request) {
+	v := strings.TrimSpace(r.FormValue("budget"))
+	var cents int64
+	if v != "" {
+		c, err := finance.ParseMoney(v)
+		if err != nil {
+			badRequest(w, "meta inválida")
+			return
+		}
+		cents = c
+	}
+	if err := svcOf(r).SetBudget(cents); err != nil {
+		s.fail(w, err)
+		return
+	}
+	if back := r.FormValue("back"); back == "/" {
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+		return
+	}
+	profileDone(w, r, tabPrefs, "Orçamento salvo")
 }
 
 func (s *Server) addCategory(w http.ResponseWriter, r *http.Request) {

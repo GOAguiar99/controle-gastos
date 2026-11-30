@@ -136,3 +136,17 @@ func TestOpenFinanceWeb(t *testing.T) {
 		t.Fatal("still listed after unlink")
 	}
 }
+
+func TestBudgetWeb(t *testing.T) {
+	ts, client, env := newTestServer(t)
+	env.mustLogin(t, client, anaUser)
+	if res, _ := client.PostForm(ts.URL+"/config/orcamento", url.Values{"budget": {"7.000,00"}}); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("save budget: %d", res.StatusCode)
+	}
+	if p := string(mustGet(t, client, ts.URL+"/perfil/preferencias")); !strings.Contains(p, `name="budget" value="7000,00"`) {
+		t.Fatal("budget not shown in preferences")
+	}
+	if res, _ := client.PostForm(ts.URL+"/config/orcamento", url.Values{"budget": {"abc"}}); res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("bad budget: %d", res.StatusCode)
+	}
+}
