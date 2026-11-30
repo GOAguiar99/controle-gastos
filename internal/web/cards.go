@@ -320,7 +320,7 @@ func (f statementFilter) apply(items []finance.Entry) (rows []statementRow, show
 			}
 			return a.Amount > b.Amount
 		}
-		return a.Date.Before(b.Date)
+		return a.Date.After(b.Date) // most recent first
 	})
 	return rows, shown, total
 }

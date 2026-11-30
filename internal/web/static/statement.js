@@ -24,7 +24,7 @@
     rows.slice().sort(function (a, b) {
       if (by === 'valor') return b.dataset.amount - a.dataset.amount;
       if (by === 'categoria') return a.dataset.cat.localeCompare(b.dataset.cat, 'pt-BR') || b.dataset.amount - a.dataset.amount;
-      return a.dataset.date < b.dataset.date ? -1 : a.dataset.date > b.dataset.date ? 1 : 0;
+      return a.dataset.date > b.dataset.date ? -1 : a.dataset.date < b.dataset.date ? 1 : 0; // most recent first
     }).forEach(function (li) { list.appendChild(li); });
     count.textContent = n;
     total.innerHTML = cgMoney.html(brl.format(sum / 100));

@@ -11,6 +11,10 @@ import (
 	"controle-gastos/internal/app"
 )
 
+// ofSyncTimeout bounds a sync started from the screen. It runs detached from
+// the request: leaving the page does not cut it in the middle.
+const ofSyncTimeout = 3 * time.Minute
+
 // tabBanks is the profile tab with the Open Finance (Pluggy) connections.
 const tabBanks = "open-finance"
 
@@ -67,7 +71,8 @@ func (s *Server) linkOpenFinance(w http.ResponseWriter, r *http.Request) {
 		}
 		from = t
 	}
-	svc := svcOf(r)
+	svc, cancel := svcOf(r).Detached(ofSyncTimeout)
+	defer cancel()
 	it, err := svc.LinkOpenFinance(r.FormValue("item_id"), from)
 	if err != nil {
 		s.fail(w, err)
@@ -127,7 +132,9 @@ func (s *Server) importOpenFinance(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r.ParseForm()
-	res, err := svcOf(r).ImportOpenFinance(id, r.PostForm["exclude"])
+	svc, cancel := svcOf(r).Detached(ofSyncTimeout)
+	defer cancel()
+	res, err := svc.ImportOpenFinance(id, r.PostForm["exclude"])
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -136,7 +143,9 @@ func (s *Server) importOpenFinance(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) syncOpenFinance(w http.ResponseWriter, r *http.Request) {
-	res, err := svcOf(r).SyncOpenFinance()
+	svc, cancel := svcOf(r).Detached(ofSyncTimeout)
+	defer cancel()
+	res, err := svc.SyncOpenFinance()
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -188,7 +197,9 @@ func (s *Server) setOpenFinanceBank(w http.ResponseWriter, r *http.Request) {
 	}
 	if on {
 		msg := "Conta incluída"
-		if res, err := svcOf(r).ImportOpenFinance(id, nil); err != nil {
+		svc, cancel := svcOf(r).Detached(ofSyncTimeout)
+		defer cancel()
+		if res, err := svc.ImportOpenFinance(id, nil); err != nil {
 			logErr(err)
 			msg += ". A importação falhou (" + app.ErrMessage(err) + "); o app tenta de novo sozinho"
 		} else {
