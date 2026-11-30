@@ -68,3 +68,17 @@ func TestOpenFinanceTools(t *testing.T) {
 		t.Fatalf("list: %+v", list)
 	}
 }
+
+func TestBudgetTools(t *testing.T) {
+	cs, _ := connect(t)
+	var b budgetOut
+	call(t, cs, "get_budget", nil, &b, false)
+	if b.Set {
+		t.Fatalf("no target yet: %+v", b)
+	}
+	call(t, cs, "set_budget", map[string]any{"monthly_amount": 7000}, &b, false)
+	if !b.Set || b.Target.Cents != 700000 || b.WeekStart != "2026-11-16" || b.WeekLimit.Cents != 700000*7/15 {
+		t.Fatalf("budget: %+v", b)
+	}
+	call(t, cs, "set_budget", map[string]any{"monthly_amount": -1}, nil, true)
+}

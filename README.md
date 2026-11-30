@@ -49,6 +49,15 @@ Exclusões são marcadas como destrutivas, então o assistente pede confirmaçã
 conector ficam com `source = 'mcp'`. Os esquemas de saída das ferramentas aceitam campos novos, para
 que clientes conectados antes de um deploy não quebrem.
 
+## Orçamento
+
+Meta mensal do **gasto do dia a dia** da carteira (Perfil → Preferências → Orçamento, ou `set_budget`), compartilhada
+por todos os membros. Fora da conta: contas fixas e recorrências, pagamentos de dívida e a categoria Reforma; as compras
+do cartão contam pela **data da compra** (não pela fatura). A semana vai de segunda a domingo, recortada no mês, e o
+limite dela é o que sobrava da meta no início da semana dividido pelos dias restantes do mês: gastar menos numa semana
+aumenta as seguintes. A projeção do mês segue o ritmo atual (nos 2 primeiros dias, o gasto usual completa o resto).
+Cálculo em `internal/finance/budget.go`.
+
 ## Open Finance (Pluggy)
 
 O módulo é **por pessoa**: o admin libera em `/admin` (coluna Open Finance) e a pessoa cadastra a **própria** conta

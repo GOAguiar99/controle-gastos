@@ -57,6 +57,8 @@ func (t *tools) register(s *mcp.Server) {
 		Description: "Recorrências (receitas/gastos que se repetem) com periodicidade, término e próximos meses. pending=true são sugestões (parcelas de financiamento novo) ainda não adicionadas."}, t.listRecurrences)
 	addTool(s, &mcp.Tool{Name: "list_debts", Annotations: readOnly,
 		Description: "Dívidas e financiamentos com saldo atual, pagamentos e, para SAC/Price, parcelas pagas e juros restantes."}, t.listDebts)
+	addTool(s, &mcp.Tool{Name: "get_budget", Annotations: readOnly,
+		Description: "Orçamento da carteira: meta mensal do gasto do dia a dia (sem contas fixas, recorrências, dívidas e Reforma; compras do cartão pela data da compra), quanto já foi gasto e quanto resta, o limite da semana (segunda a domingo; a sobra de uma semana vai para as seguintes) e a projeção de fechamento do mês."}, t.getBudget)
 	addTool(s, &mcp.Tool{Name: "get_limits", Annotations: readOnly,
 		Description: "Limites configurados (limite do cartão e sobra mínima mensal) e se o módulo de cartões está ligado."}, t.getLimits)
 	addTool(s, &mcp.Tool{Name: "list_cards", Annotations: readOnly,
@@ -82,6 +84,8 @@ func (t *tools) register(s *mcp.Server) {
 		Description: "Importa agora uma conexão do Open Finance (o que preview_open_finance mostra como novo e confirma recorrência), menos as linhas em exclude, que o usuário desconsiderou e nunca entram. Só com o ok do usuário."}, t.importOpenFinance)
 	addTool(s, &mcp.Tool{Name: "set_open_finance_bank", Annotations: idempotent,
 		Description: "Liga ou desliga a importação da conta corrente (pix, débito, boletos, receitas) de uma conexão do Open Finance. Por padrão só o cartão entra, que é o dado mais confiável. Ligar traz o histórico da conta na próxima sincronização. Só quando o usuário pedir."}, t.setOpenFinanceBank)
+	addTool(s, &mcp.Tool{Name: "set_budget", Annotations: idempotent,
+		Description: "Define a meta mensal do gasto do dia a dia da carteira (vale para todos que a compartilham); 0 desliga o orçamento. Só quando o usuário pedir."}, t.setBudget)
 	addTool(s, &mcp.Tool{Name: "update_transaction", Annotations: idempotent,
 		Description: "Altera um lançamento existente; só os campos informados mudam."}, t.updateTransaction)
 	addTool(s, &mcp.Tool{Name: "confirm_occurrence", Annotations: write,

@@ -177,6 +177,7 @@ func (s *Server) Handler() http.Handler {
 	// the old Config page lives in the profile now
 	mux.Handle("GET /config", http.RedirectHandler("/perfil", http.StatusMovedPermanently))
 	mux.HandleFunc("POST /config/limites", s.saveLimits)
+	mux.HandleFunc("POST /config/orcamento", s.saveBudget)
 	mux.HandleFunc("POST /config/cartoes", s.saveCardsModule)
 	mux.HandleFunc("POST /config/moeda", s.saveDisplayCurrency)
 	mux.HandleFunc("POST /config/memorias/apagar", s.forgetCategory)
