@@ -845,3 +845,89 @@ func TestOpenFinanceOpenFaturaPurchases(t *testing.T) {
 		t.Fatalf("only the card purchase, once: %+v", txs)
 	}
 }
+
+// Joint management: transfers with the people of the house don't count, and
+// a fixed bill or income already entered that month is not repeated.
+func TestOpenFinanceHouseholdAndFixedBills(t *testing.T) {
+	s := newSvc(t) // today 2026-11-16
+	f := newFakeOF()
+	s.SetOpenFinance(f)
+	s.SetMembers(func() ([]string, error) { return []string{"Gabriel Aguiar"}, nil })
+	f.addItem(s, "item-00000001")
+	f.accounts["item-00000001"] = []OFAccount{{ID: "bank", Type: "BANK"}}
+	carolIn := ofTx("c-in", "2026-11-05", "CREDIT", 3000, "Transferência Recebida|Carolina Bassi")
+	carolOut := ofTx("c-out", "2026-11-06", "DEBIT", -200, "Transferência enviada pelo Pix|CAROLINA BASSI")
+	member := ofTx("m", "2026-11-06", "DEBIT", -50, "Transferência enviada|Gabriel Aguiar")
+	friend := ofTx("fr", "2026-11-07", "CREDIT", 40, "Transferência Recebida|Pedro Antonio")
+	copel := ofTx("luz", "2026-11-10", "DEBIT", -80.15, "Pagamento efetuado|COPEL-DIS")
+	gas := ofTx("gas", "2026-11-12", "DEBIT", -234.83, "Pagamento efetuado|SUPERGASBRAS ENERGIA LTDA")
+	salary := ofTx("sal", "2026-11-05", "CREDIT", 8892.38, "Transferência Recebida|Tractian Tecnologia Ltda")
+	f.txs["bank"] = []OFTransaction{carolIn, carolOut, member, friend, copel, gas, salary}
+
+	recIn := func(kind finance.Kind, desc, cat string, cents int64, day int) RecIn {
+		return RecIn{Kind: kind, Description: desc, Category: CategoryRef{Name: cat, Create: true}, Amount: cents, Day: day, Interval: 1,
+			Start: finance.MonthOf(d("2026-01-01")), EndMode: "never", Active: true}
+	}
+	luz, err := s.SaveRecurrence(recIn(finance.Expense, "Energia Elétrica (Luz)", "Luz", 10000, 10))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SaveRecurrence(recIn(finance.Expense, "Gás", "Gás", 25000, 14)); err != nil {
+		t.Fatal(err)
+	}
+	sal, err := s.SaveRecurrence(recIn(finance.Income, "TRACTIAN · Salário", "TRACTIAN", 884238, 5))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// November's luz and salary already entered (estimates); gás still projected
+	if _, err := s.ConfirmOccurrence(luz, finance.MonthOf(d("2026-11-01")), 10000, d("2026-11-10"), SourceManual); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ConfirmOccurrence(sal, finance.MonthOf(d("2026-11-01")), 0, time.Time{}, SourceManual); err != nil {
+		t.Fatal(err)
+	}
+	// Copel is Luz for this wallet (taught once)
+	if _, err := s.RememberCategory("COPEL-DIS", CategoryRef{Name: "Luz"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetOpenFinanceHousehold([]string{"Carolina Bassi"}); err != nil {
+		t.Fatal(err)
+	}
+	mustInvalid(t, s.SetOpenFinanceHousehold([]string{"Carol"}), "nome completo")
+
+	it, err := s.LinkOpenFinance("item-00000001", time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetOpenFinanceBank(it.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	p, err := s.PreviewOpenFinance(it.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]OFRow{}
+	for _, r := range p.Rows {
+		got[r.ID] = r
+	}
+	for _, id := range []string{"pluggy:c-in", "pluggy:c-out"} {
+		if r := got[id]; r.Status != OFSkipped || !strings.Contains(r.Note, "pessoa da casa") {
+			t.Errorf("%s: %+v", id, r)
+		}
+	}
+	if r := got["pluggy:m"]; r.Status != OFSkipped {
+		t.Errorf("wallet member: %+v", r)
+	}
+	if r := got["pluggy:fr"]; r.Status != OFNew {
+		t.Errorf("a friend's Pix still counts: %+v", r)
+	}
+	if r := got["pluggy:luz"]; r.Status != OFDuplicate || !strings.Contains(r.Note, "Luz de") {
+		t.Errorf("luz already entered this month: %+v", r)
+	}
+	if r := got["pluggy:sal"]; r.Status != OFDuplicate || r.Category != "TRACTIAN" {
+		t.Errorf("salary already entered this month: %+v", r)
+	}
+	if r := got["pluggy:gas"]; r.Status != OFRecurrence {
+		t.Errorf("gás confirms the month's occurrence whatever the value: %+v", r)
+	}
+}

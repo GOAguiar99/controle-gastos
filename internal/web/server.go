@@ -167,6 +167,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /perfil/open-finance", s.openFinancePage)
 	mux.HandleFunc("POST /config/open-finance/token", s.openFinanceToken)
 	mux.HandleFunc("POST /config/pluggy", s.savePluggyAccount)
+	mux.HandleFunc("POST /config/open-finance/pessoas", s.saveHousehold)
 	mux.HandleFunc("POST /config/pluggy/remover", s.deletePluggyAccount)
 	mux.HandleFunc("POST /config/open-finance", s.linkOpenFinance)
 	mux.HandleFunc("POST /config/open-finance/sincronizar", s.syncOpenFinance)

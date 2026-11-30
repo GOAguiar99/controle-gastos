@@ -82,6 +82,12 @@ sem essa chave o módulo não funciona. Depois, "Conectar banco" abre o widget d
 - cada transação confirmada vira um lançamento (`source = 'openfinance'`, `external_id = 'pluggy:<id>'`), com a
   categoria da memória/histórico do estabelecimento, senão Outros; conta → débito/pix/boleto/receita, cartão → crédito
   (no único cartão ativo, se houver um);
+- gestão conjunta: **pessoas da casa** (aba Open Finance ou `set_open_finance_household`; os membros da carteira entram
+  sozinhos) — transferências da conta com elas, entrando ou saindo, não contam (o salário da outra pessoa já é receita);
+- na conta, uma **conta fixa ou receita com recorrência** (luz, gás, condomínio, salário…) já lançada no mês não se repete,
+  mesmo com valor diferente; se o mês só tem a previsão, o pagamento do banco confirma a ocorrência. A categoria vem da
+  memória do estabelecimento (o lado de lá da transferência), do nome de uma recorrência ("Tractian Tecnologia" →
+  TRACTIAN · Salário) ou da categoria da Pluggy;
 - não entram: pendentes (entram quando confirmados), pagamento da fatura pela conta, transferências entre contas
   próprias (categoria da Pluggy, mesmo CPF/CNPJ ou o nome do titular do outro lado), aplicações e resgates de
   investimentos (o dinheiro continua no caixa), pagamentos e estornos do cartão, e nada anterior à data inicial;
