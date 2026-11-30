@@ -67,11 +67,21 @@ func (t *tools) register(s *mcp.Server) {
 		Description: "Confere as compras lidas de uma fatura antes de importar: diz quais são novas e quais já estão no app (mesmo cartão e valor com data a ±3 dias, ou a mesma parcela já criada por uma importação anterior, mesmo com centavos de diferença: aí vem existing_id e existing_amount para corrigir com update_transaction) e sugere a categoria usada antes para cada descrição. Linhas sem histórico vêm com needs_research: pesquise o nome na web antes de categorizar. Não grava nada; depois use import_statement só com as novas."}, t.checkStatement)
 	addTool(s, &mcp.Tool{Name: "get_statement", Annotations: readOnly,
 		Description: "Uma fatura de cartão (mês em que fecha, AAAA-MM; padrão a aberta): compras lançadas, valor informado (valor cheio), parte não detalhada, total, fechamento e vencimento."}, t.getStatement)
+	addTool(s, &mcp.Tool{Name: "list_open_finance", Annotations: readOnly,
+		Description: "Bancos conectados pelo Open Finance (Pluggy), com situação, data inicial da importação, se a primeira importação já foi revisada e última sincronização. Conectar ou renovar um banco é só no app (Perfil → Open Finance), porque o consentimento é dado no app do banco."}, t.listOpenFinance)
+	addTool(s, &mcp.Tool{Name: "preview_open_finance", Annotations: readOnly,
+		Description: "Mostra, sem gravar, o que importar uma conexão do Open Finance faria com cada transação nova do banco: novo (com a categoria sugerida), confirma recorrência, já lançado (com o lançamento que bate) ou não entra (e por quê). Use antes de import_open_finance e mostre ao usuário."}, t.previewOpenFinance)
 
 	// writes
 	addTool(s, &mcp.Tool{Name: "add_transactions", Annotations: write,
 		Description: "Cria um ou mais lançamentos reais. Tudo ou nada: se um item for inválido, nada é salvo. Confira duplicados com list_transactions antes. Em gastos, informe payment_method (credito, debito, pix, dinheiro, boleto, outro); sem ele, vale o da última compra na mesma categoria."},
 		t.addTransactions)
+	addTool(s, &mcp.Tool{Name: "sync_open_finance", Annotations: idempotent,
+		Description: "Busca agora as transações novas dos bancos conectados e já revisados pelo Open Finance e as lança (source openfinance; categoria pela memória/histórico, senão Outros). Não repete o que já entrou nem o que já estava lançado (mesmo valor e até 3 dias, ou a mesma parcela); pagamentos de recorrências previstas confirmam a ocorrência; ignora pendentes, o pagamento da fatura pela conta e transferências entre contas próprias. Conexões não revisadas voltam com waiting. O app também sincroniza sozinho duas vezes por dia."}, t.syncOpenFinance)
+	addTool(s, &mcp.Tool{Name: "import_open_finance", Annotations: write,
+		Description: "Importa agora uma conexão do Open Finance (o que preview_open_finance mostrou como novo e confirma recorrência), menos as linhas em exclude, que o usuário desconsiderou e nunca entram. Na primeira vez, aprova a conexão para as sincronizações automáticas. Só com o ok do usuário depois de mostrar o preview."}, t.importOpenFinance)
+	addTool(s, &mcp.Tool{Name: "set_open_finance_bank", Annotations: idempotent,
+		Description: "Liga ou desliga a importação da conta corrente (pix, débito, boletos, receitas) de uma conexão do Open Finance. Por padrão só o cartão entra, que é o dado mais confiável. Ligar pede uma nova revisão (preview + import) antes de importar. Só quando o usuário pedir."}, t.setOpenFinanceBank)
 	addTool(s, &mcp.Tool{Name: "update_transaction", Annotations: idempotent,
 		Description: "Altera um lançamento existente; só os campos informados mudam."}, t.updateTransaction)
 	addTool(s, &mcp.Tool{Name: "confirm_occurrence", Annotations: write,

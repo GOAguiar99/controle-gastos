@@ -1,0 +1,194 @@
+package db
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// OpenFinanceItem is a bank connection (Pluggy item) of the ledger.
+type OpenFinanceItem struct {
+	ID         int64
+	ItemID     string
+	Connector  string
+	Status     string
+	ImportFrom time.Time // zero = all history
+	CreatedAt  time.Time
+	Confirmed  bool      // first import approved
+	SyncedAt   time.Time // zero = never synced
+	SyncError  string
+	RetryFrom  time.Time // oldest transaction left out by a conflict (zero = none)
+	// BankEnabled: bank accounts are imported too; off, only credit cards
+	// (the most reliable data) are.
+	BankEnabled bool
+}
+
+const ofItemCols = `id, item_id, connector, status, import_from, created_at, synced_at, sync_error, confirmed_at IS NOT NULL, retry_from, bank_enabled`
+
+func scanOFItem(r pgx.Row) (OpenFinanceItem, error) {
+	var it OpenFinanceItem
+	var synced, from, retry *time.Time
+	err := r.Scan(&it.ID, &it.ItemID, &it.Connector, &it.Status, &from, &it.CreatedAt, &synced, &it.SyncError, &it.Confirmed, &retry, &it.BankEnabled)
+	if retry != nil {
+		it.RetryFrom = *retry
+	}
+	if synced != nil {
+		it.SyncedAt = *synced
+	}
+	if from != nil {
+		it.ImportFrom = *from
+	}
+	return it, err
+}
+
+func (s *Store) OpenFinanceItems() ([]OpenFinanceItem, error) {
+	rows, err := s.query(`SELECT ` + ofItemCols + ` FROM open_finance_items ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []OpenFinanceItem
+	for rows.Next() {
+		it, err := scanOFItem(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, it)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) OpenFinanceItem(id int64) (OpenFinanceItem, error) {
+	return scanOFItem(s.queryRow(`SELECT `+ofItemCols+` FROM open_finance_items WHERE id = $1`, id))
+}
+
+// AddOpenFinanceItem links a Pluggy item to the ledger; linking it again
+// updates the bank name and status. ok=false when the item already belongs
+// to another ledger (the global unique key, invisible through RLS).
+func (s *Store) AddOpenFinanceItem(itemID, connector, status string, importFrom time.Time) (id int64, ok bool, err error) {
+	err = s.InTx(func(s *Store) error {
+		err := s.queryRow(`INSERT INTO open_finance_items (item_id, connector, status, import_from) VALUES ($1, $2, $3, $4)
+			ON CONFLICT (item_id) DO NOTHING RETURNING id`, itemID, connector, status, nullDate(importFrom)).Scan(&id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			// already linked: to this ledger (visible) or to another one
+			err = s.queryRow(`UPDATE open_finance_items SET connector = $2, status = $3 WHERE item_id = $1 RETURNING id`,
+				itemID, connector, status).Scan(&id)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil
+			}
+		}
+		if err != nil {
+			return err
+		}
+		ok = true
+		return s.exec(`INSERT INTO open_finance_ledgers (ledger_id) VALUES (current_ledger()) ON CONFLICT DO NOTHING`)
+	})
+	return id, ok, err
+}
+
+// DeleteOpenFinanceItem unlinks an item (the transactions it imported stay).
+func (s *Store) DeleteOpenFinanceItem(id int64) error {
+	return s.InTx(func(s *Store) error {
+		if err := s.exec(`DELETE FROM open_finance_items WHERE id = $1`, id); err != nil {
+			return err
+		}
+		return s.exec(`DELETE FROM open_finance_ledgers WHERE ledger_id = current_ledger()
+			AND NOT EXISTS (SELECT 1 FROM open_finance_items)`)
+	})
+}
+
+// MarkOpenFinanceSync records the outcome of a sync of item id; retryFrom is
+// kept for the next sync (zero = nothing left out).
+func (s *Store) MarkOpenFinanceSync(id int64, status, syncErr string, at, retryFrom time.Time) error {
+	if syncErr != "" {
+		return s.exec(`UPDATE open_finance_items SET status = $2, sync_error = $3 WHERE id = $1`, id, status, syncErr)
+	}
+	return s.exec(`UPDATE open_finance_items SET status = $2, sync_error = '', synced_at = $3, retry_from = $4 WHERE id = $1`,
+		id, status, at, nullDate(retryFrom))
+}
+
+// OpenFinanceSeen returns which of ids were already handled by a sync.
+func (s *Store) OpenFinanceSeen(ids []string) (map[string]bool, error) {
+	out := map[string]bool{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := s.query(`SELECT external_id FROM open_finance_seen WHERE external_id = ANY($1)`, ids)
+	if err != nil {
+		return nil, err
+	}
+	seen, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	for _, id := range seen {
+		out[id] = true
+	}
+	return out, err
+}
+
+func nullDate(t time.Time) any {
+	if t.IsZero() {
+		return nil
+	}
+	return t
+}
+
+// SetOpenFinanceBank turns importing the bank accounts on or off. Turning it
+// on asks for a new review (the account's history comes in) before any
+// automatic sync.
+func (s *Store) SetOpenFinanceBank(id int64, on bool) error {
+	if on {
+		return s.exec(`UPDATE open_finance_items SET bank_enabled = true, confirmed_at = NULL, synced_at = NULL WHERE id = $1 AND NOT bank_enabled`, id)
+	}
+	return s.exec(`UPDATE open_finance_items SET bank_enabled = false WHERE id = $1`, id)
+}
+
+// ConfirmOpenFinanceItem records that the first import of item id was approved.
+func (s *Store) ConfirmOpenFinanceItem(id int64) error {
+	return s.exec(`UPDATE open_finance_items SET confirmed_at = coalesce(confirmed_at, now()) WHERE id = $1`, id)
+}
+
+// SaveOpenFinanceSync inserts the imported transactions and marks every id
+// in seen as handled, all or nothing.
+func (s *Store) SaveOpenFinanceSync(ins []TxInput, seen []string) ([]int64, error) {
+	var ids []int64
+	err := s.InTx(func(s *Store) error {
+		for _, in := range ins {
+			id, err := s.insert(txInsert, s.txArgs(in)...)
+			if err != nil {
+				return err
+			}
+			ids = append(ids, id)
+		}
+		for _, e := range seen {
+			if err := s.exec(`INSERT INTO open_finance_seen (external_id) VALUES ($1) ON CONFLICT DO NOTHING`, e); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return ids, err
+}
+
+// OpenFinanceLedgers lists the ledgers with at least one connection.
+func (d *DB) OpenFinanceLedgers(ctx context.Context) ([]int64, error) {
+	rows, err := d.pool.Query(ctx, `SELECT ledger_id FROM open_finance_ledgers ORDER BY ledger_id`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[int64])
+}
+
+// TxIDsBySource returns the ids of transactions from source dated in [from, to].
+func (s *Store) TxIDsBySource(source string, from, to time.Time) (map[int64]bool, error) {
+	rows, err := s.query(`SELECT id FROM transactions WHERE source = $1 AND date BETWEEN $2 AND $3`, source, from, to)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	out := make(map[int64]bool, len(ids))
+	for _, id := range ids {
+		out[id] = true
+	}
+	return out, err
+}

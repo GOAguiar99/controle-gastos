@@ -59,6 +59,8 @@ type App struct {
 	MaxPending int
 	// FX fetches exchange rates missing from the database (nil = none).
 	FX FXSource
+	// OpenFinance reads bank data the user connects (nil = feature off).
+	OpenFinance OpenFinance
 }
 
 func NewApp(d *db.DB, loc *time.Location) *App {
@@ -83,7 +85,7 @@ func (a *App) Today() time.Time { return finance.DateOnly(a.now().In(a.loc)) }
 // For returns the Service of the actor's ledger. Queries use ctx and can only
 // reach that ledger's rows.
 func (a *App) For(ctx context.Context, actor Actor) *Service {
-	return New(a.db.Ledger(actor.LedgerID).WithContext(ctx).WithUser(actor.User.ID), a.loc).withClock(a.now).withFX(a.FX)
+	return New(a.db.Ledger(actor.LedgerID).WithContext(ctx).WithUser(actor.User.ID), a.loc).withClock(a.now).withFX(a.FX).withOF(a.OpenFinance)
 }
 
 // AllowList parses "a@x.com, b@y.com" into an AllowEmail func; "*" allows

@@ -45,7 +45,8 @@ type Service struct {
 	st  *db.Store
 	loc *time.Location
 	now func() time.Time
-	fx  FXSource // nil: only rates already stored
+	fx  FXSource    // nil: only rates already stored
+	of  OpenFinance // nil: Open Finance not configured
 }
 
 // SetFX sets where missing exchange rates are fetched from (tests).
@@ -62,6 +63,11 @@ func New(st *db.Store, loc *time.Location) *Service {
 func (s *Service) SetClock(now func() time.Time) { s.now = now }
 
 func (s *Service) withFX(f FXSource) *Service { s.fx = f; return s }
+
+// SetOpenFinance sets the bank-data aggregator (tests).
+func (s *Service) SetOpenFinance(o OpenFinance) { s.of = o }
+
+func (s *Service) withOF(o OpenFinance) *Service { s.of = o; return s }
 
 func (s *Service) withClock(now func() time.Time) *Service { s.now = now; return s }
 

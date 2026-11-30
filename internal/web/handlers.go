@@ -941,7 +941,7 @@ func (s *Server) profilePage(tab string) http.HandlerFunc {
 // profileData loads only what the tab shows.
 func (s *Server) profileData(r *http.Request, tab string) (page, error) {
 	st := svcOf(r).Store()
-	data := page{"Title": "Perfil", "Tab": tab, "MCPEnabled": s.mcp != nil}
+	data := page{"Title": "Perfil", "Tab": tab, "MCPEnabled": s.mcp != nil, "OFEnabled": svcOf(r).OpenFinanceEnabled()}
 	switch tab {
 	case tabAccount:
 		snap, _ := st.LatestSnapshot()
@@ -977,6 +977,19 @@ func (s *Server) profileData(r *http.Request, tab string) (page, error) {
 			return nil, err
 		}
 		data["MCPTokens"] = tokens
+	case tabBanks:
+		items, err := svcOf(r).OpenFinanceItems()
+		if err != nil {
+			return nil, err
+		}
+		data["OFItems"] = items
+		data["OFToday"] = svcOf(r).Today().Format("2006-01-02")
+		data["PluggyJS"], data["PluggySRI"] = pluggyConnectJS, pluggyConnectSRI
+		// local dev login: offer just Meu Pluggy (200) and Pluggy's Open
+		// Finance sandbox (600), whose test CPF the page shows
+		if s.cfg.DevLogin {
+			data["OFSandbox"] = "200,600"
+		}
 	case tabShare:
 		sh, err := s.app.Sharing(r.Context(), actorOf(r))
 		if err != nil {

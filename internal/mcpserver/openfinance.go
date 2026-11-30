@@ -1,0 +1,159 @@
+package mcpserver
+
+import (
+	"context"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"controle-gastos/internal/app"
+)
+
+// Connecting a bank is web-only on purpose: it happens in the Pluggy widget
+// and in the bank's own app, where the user gives consent. The assistant can
+// list the connections and bring new transactions.
+
+type ofItemOut struct {
+	ID          int64  `json:"id"`
+	Bank        string `json:"bank"`
+	Status      string `json:"status" jsonschema:"situação na Pluggy: UPDATED (ok), LOGIN_ERROR ou OUTDATED (renovar o acesso no app, em Perfil → Open Finance)"`
+	ImportFrom  string `json:"import_from,omitempty" jsonschema:"lançamentos anteriores a esta data não são importados; vazio = todo o histórico"`
+	BankAccount bool   `json:"bank_account" jsonschema:"importa também a conta (pix, débito, boletos, receitas); false = só o cartão"`
+	Reviewed    bool   `json:"reviewed" jsonschema:"primeira importação revisada; false = nada é importado até import_open_finance"`
+	SyncedAt    string `json:"synced_at,omitempty" jsonschema:"última sincronização bem-sucedida (RFC 3339)"`
+	Error       string `json:"error,omitempty" jsonschema:"erro da última tentativa"`
+}
+
+type ofItemsOut struct {
+	Enabled bool        `json:"enabled" jsonschema:"o servidor tem Open Finance configurado"`
+	Items   []ofItemOut `json:"items"`
+}
+
+func (t *tools) listOpenFinance(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, ofItemsOut, error) {
+	svc := t.svcFor(ctx)
+	out := ofItemsOut{Enabled: svc.OpenFinanceEnabled(), Items: []ofItemOut{}}
+	items, err := svc.OpenFinanceItems()
+	if err != nil {
+		return nil, out, toolErr(err)
+	}
+	for _, it := range items {
+		o := ofItemOut{ID: it.ID, Bank: it.Connector, Status: it.Status, Reviewed: it.Confirmed, BankAccount: it.BankEnabled, Error: it.SyncError}
+		if !it.ImportFrom.IsZero() {
+			o.ImportFrom = it.ImportFrom.Format("2006-01-02")
+		}
+		if !it.SyncedAt.IsZero() {
+			o.SyncedAt = it.SyncedAt.UTC().Format("2006-01-02T15:04:05Z")
+		}
+		out.Items = append(out.Items, o)
+	}
+	return nil, out, nil
+}
+
+type ofSyncItemOut struct {
+	ID         int64  `json:"id"`
+	Bank       string `json:"bank"`
+	Status     string `json:"status"`
+	Imported   int    `json:"imported"`
+	Recurrence int    `json:"recurrence" jsonschema:"dos importados, quantos confirmaram uma ocorrência prevista de recorrência"`
+	Waiting    bool   `json:"waiting,omitempty" jsonschema:"primeira importação ainda não revisada: nada foi importado (use preview_open_finance e import_open_finance)"`
+	Discarded  int    `json:"discarded,omitempty" jsonschema:"desconsiderados pelo usuário"`
+	Skipped    int    `json:"skipped" jsonschema:"ignorados de propósito: pagamento da fatura pela conta, transferências entre contas próprias, estornos e pagamentos do cartão"`
+	Duplicates int    `json:"duplicates" jsonschema:"já estavam no app (lançados à mão ou por fatura)"`
+	Error      string `json:"error,omitempty"`
+}
+
+type ofSyncOut struct {
+	Imported int             `json:"imported"`
+	Items    []ofSyncItemOut `json:"items"`
+}
+
+func (t *tools) syncOpenFinance(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, ofSyncOut, error) {
+	out := ofSyncOut{Items: []ofSyncItemOut{}}
+	res, err := t.svcFor(ctx).SyncOpenFinance()
+	if err != nil {
+		return nil, out, toolErr(err)
+	}
+	out.Imported = res.Imported
+	for _, it := range res.Items {
+		out.Items = append(out.Items, syncItemOut(it))
+	}
+	return nil, out, nil
+}
+
+func syncItemOut(it app.OFItemSync) ofSyncItemOut {
+	return ofSyncItemOut{ID: it.ID, Bank: it.Connector, Status: it.Status, Imported: it.Imported, Recurrence: it.Recurrence,
+		Waiting: it.Waiting, Discarded: it.Discarded, Skipped: it.Skipped, Duplicates: it.Duplicates, Error: it.Error}
+}
+
+type ofIDIn struct {
+	ID int64 `json:"id" jsonschema:"conexão (list_open_finance)"`
+}
+
+type ofRowOut struct {
+	ID          string   `json:"id" jsonschema:"identificador da transação no banco; passe em exclude de import_open_finance para desconsiderá-la"`
+	Account     string   `json:"account" jsonschema:"cartao ou conta"`
+	Date        string   `json:"date"`
+	Kind        string   `json:"kind"`
+	Description string   `json:"description"`
+	Amount      moneyOut `json:"amount"`
+	Payment     string   `json:"payment_method,omitempty"`
+	Category    string   `json:"category,omitempty"`
+	Status      string   `json:"status" jsonschema:"novo | confirma recorrência | já lançado | não entra"`
+	Note        string   `json:"note,omitempty"`
+}
+
+type ofPreviewOut struct {
+	ID         int64      `json:"id"`
+	Bank       string     `json:"bank"`
+	New        int        `json:"new"`
+	Recurrence int        `json:"recurrence"`
+	Duplicates int        `json:"duplicates"`
+	Skipped    int        `json:"skipped"`
+	Rows       []ofRowOut `json:"rows"`
+}
+
+func (t *tools) previewOpenFinance(ctx context.Context, _ *mcp.CallToolRequest, in ofIDIn) (*mcp.CallToolResult, ofPreviewOut, error) {
+	out := ofPreviewOut{ID: in.ID, Rows: []ofRowOut{}}
+	p, err := t.svcFor(ctx).PreviewOpenFinance(in.ID)
+	if err != nil {
+		return nil, out, toolErr(err)
+	}
+	out.Bank, out.New, out.Recurrence, out.Duplicates, out.Skipped = p.Item.Connector, p.New, p.Recurrence, p.Duplicates, p.Skipped
+	for _, r := range p.Rows {
+		acc := "conta"
+		if r.Card {
+			acc = "cartao"
+		}
+		out.Rows = append(out.Rows, ofRowOut{ID: r.ID, Account: acc, Date: r.Date.Format("2006-01-02"), Kind: string(r.Kind), Description: r.Description,
+			Amount: money(r.Amount), Payment: string(r.Payment), Category: r.Category, Status: r.Status, Note: r.Note})
+	}
+	return nil, out, nil
+}
+
+type ofImportIn struct {
+	ID      int64    `json:"id" jsonschema:"conexão (list_open_finance)"`
+	Exclude []string `json:"exclude,omitempty" jsonschema:"ids das linhas do preview que o usuário quer desconsiderar (nunca entram)"`
+}
+
+func (t *tools) importOpenFinance(ctx context.Context, _ *mcp.CallToolRequest, in ofImportIn) (*mcp.CallToolResult, ofSyncItemOut, error) {
+	r, err := t.svcFor(ctx).ImportOpenFinance(in.ID, in.Exclude)
+	if err != nil {
+		return nil, ofSyncItemOut{}, toolErr(err)
+	}
+	return nil, syncItemOut(r), nil
+}
+
+type ofBankIn struct {
+	ID      int64 `json:"id" jsonschema:"conexão (list_open_finance)"`
+	Enabled bool  `json:"enabled" jsonschema:"true importa também a conta; false volta a só o cartão"`
+}
+
+type okOut struct {
+	OK bool `json:"ok"`
+}
+
+func (t *tools) setOpenFinanceBank(ctx context.Context, _ *mcp.CallToolRequest, in ofBankIn) (*mcp.CallToolResult, okOut, error) {
+	if err := t.svcFor(ctx).SetOpenFinanceBank(in.ID, in.Enabled); err != nil {
+		return nil, okOut{}, toolErr(err)
+	}
+	return nil, okOut{OK: true}, nil
+}

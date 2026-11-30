@@ -49,6 +49,42 @@ Exclusões são marcadas como destrutivas, então o assistente pede confirmaçã
 conector ficam com `source = 'mcp'`. Os esquemas de saída das ferramentas aceitam campos novos, para
 que clientes conectados antes de um deploy não quebrem.
 
+## Open Finance (Pluggy)
+
+Com `PLUGGY_CLIENT_ID` e `PLUGGY_CLIENT_SECRET` definidos, o Perfil ganha a aba **Open Finance**: o botão
+"Conectar banco" abre o widget da Pluggy, a pessoa escolhe o banco (ou o conector **Meu Pluggy**, para trazer
+os bancos que já conectou em meu.pluggy.ai) e autoriza no app do banco. A partir daí:
+
+- por padrão só entram as **compras do cartão** (o dado mais confiável); a conta corrente (pix, débito, boletos,
+  receitas) é opcional por conexão ("Incluir conta"), e ligá-la pede uma nova revisão. O Open Finance é uma ajuda,
+  não o retrato completo: a pessoa pode ter contas em outros bancos;
+- a data inicial é opcional (sem ela, vem todo o histórico que o banco compartilha);
+- nada é gravado antes da **revisão** da primeira importação (`/perfil/open-finance/{id}/revisar` ou as tools
+  `preview_open_finance` + `import_open_finance`): cada transação aparece como novo, confirma recorrência, já lançado
+  ou não entra; cada linha pode ser **desconsiderada** (nunca entra, nem depois; há um atalho para marcar pix e
+  transferências da conta até um valor), e apagar um lançamento importado tem o mesmo efeito; só depois de importar
+  a conexão passa a sincronizar sozinha;
+- o `serve` sincroniza duas vezes por dia (e há "Sincronizar agora" e a tool MCP `sync_open_finance`);
+- cada transação confirmada vira um lançamento (`source = 'openfinance'`, `external_id = 'pluggy:<id>'`), com a
+  categoria da memória/histórico do estabelecimento, senão Outros; conta → débito/pix/boleto/receita, cartão → crédito
+  (no único cartão ativo, se houver um);
+- não entram: pendentes (entram quando confirmados), pagamento da fatura pela conta, transferências entre contas
+  próprias (categoria da Pluggy, mesmo CPF/CNPJ ou o nome do titular do outro lado), aplicações e resgates de
+  investimentos (o dinheiro continua no caixa), pagamentos e estornos do cartão, e nada anterior à data inicial;
+- sem histórico do estabelecimento, a categoria vem da categoria da Pluggy (Groceries → Alimentação etc.);
+- contra o que já está no app: a mesma parcela (N/total, ±5 centavos) ou o mesmo valor e tipo a até 3 dias é
+  duplicado; um pagamento a até 7 dias e 10% de uma recorrência prevista confirma a ocorrência; compras do cartão
+  num mês cuja fatura foi lançada como valor total ("Fatura cartão" sem cartão) ficam de fora e são reavaliadas
+  a cada sincronização;
+- o que já foi tratado fica em `open_finance_seen`, então apagar um lançamento importado não o traz de volta.
+
+Cada conexão nasce no widget com um `clientUserId` derivado (HMAC) do segredo e da carteira, e o app só aceita
+um item com o `clientUserId` da própria carteira. A aba carrega o script da Pluggy fixado por versão com SRI, e só ela
+libera `cdn.pluggy.ai`/`connect.pluggy.ai` no CSP. Não há webhook (nenhuma URL pública nova).
+
+Uso pessoal: o conector Meu Pluggy funciona na conta gratuita/de desenvolvimento da Pluggy. Para outras pessoas
+conectarem os próprios bancos, a Pluggy normalmente exige o plano de produção.
+
 ## Rodar localmente
 
 Requer Go 1.26+ e PostgreSQL 15+ (um container serve).
@@ -84,6 +120,7 @@ Variáveis de ambiente:
 | `DATABASE_URL` | — | conexão PostgreSQL (papel comum, sem superuser/BYPASSRLS) |
 | `ADDR` | `:8080` | endereço HTTP |
 | `APP_TZ` | `America/Sao_Paulo` | fuso usado para "hoje" |
+| `PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET` | — | credenciais da Pluggy ([dashboard.pluggy.ai](https://dashboard.pluggy.ai)); liga a aba Perfil → Open Finance. Vazio = desligado |
 | `METRICS_ADDR` | — | endereço das métricas Prometheus (`/metrics`), só loopback, ex.: `127.0.0.1:9091`; vazio = desligado |
 | `APP_INSECURE_NO_AUTH` | — | `1` liga o login de desenvolvimento (recusado fora de localhost) |
 
