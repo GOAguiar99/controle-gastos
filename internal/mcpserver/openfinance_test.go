@@ -12,6 +12,7 @@ import (
 type fakeOF struct{}
 
 func (fakeOF) ClientUserID(int64) string                                    { return "cg-test" }
+func (fakeOF) Verify(context.Context) error                                 { return nil }
 func (fakeOF) ConnectToken(context.Context, string, string) (string, error) { return "tok", nil }
 func (fakeOF) Item(_ context.Context, id string) (app.OFItem, error) {
 	it := app.OFItem{ID: id, Status: "UPDATED", ClientUserID: "cg-test"}
@@ -36,7 +37,7 @@ func TestOpenFinanceTools(t *testing.T) {
 	if list.Enabled || len(list.Items) != 0 {
 		t.Fatalf("off: %+v", list)
 	}
-	if msg := call(t, cs, "sync_open_finance", nil, nil, true); !strings.Contains(msg, "não está configurado") {
+	if msg := call(t, cs, "sync_open_finance", nil, nil, true); !strings.Contains(msg, "não está liberado") {
 		t.Fatalf("off sync: %s", msg)
 	}
 

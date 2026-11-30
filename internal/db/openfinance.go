@@ -185,3 +185,37 @@ func (s *Store) TxIDsBySource(source string, from, to time.Time) (map[int64]bool
 	}
 	return out, err
 }
+
+// OpenFinanceCredentials is the ledger's own Pluggy account (Meu Pluggy).
+type OpenFinanceCredentials struct {
+	ClientID  string
+	SecretEnc []byte // sealed with the server key; never shown
+	CreatedBy int64  // who saved them (0 = unknown)
+	UpdatedAt time.Time
+}
+
+// OpenFinanceCredentials returns the ledger's Pluggy account (ok=false: none).
+func (s *Store) OpenFinanceCredentials() (OpenFinanceCredentials, bool, error) {
+	var c OpenFinanceCredentials
+	var by *int64
+	err := s.queryRow(`SELECT client_id, secret_enc, created_by, updated_at FROM open_finance_credentials`).Scan(&c.ClientID, &c.SecretEnc, &by, &c.UpdatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return c, false, nil
+	}
+	if by != nil {
+		c.CreatedBy = *by
+	}
+	return c, err == nil, err
+}
+
+// SaveOpenFinanceCredentials stores (or replaces) the ledger's Pluggy
+// account; the author is the store's acting user.
+func (s *Store) SaveOpenFinanceCredentials(clientID string, secretEnc []byte) error {
+	return s.exec(`INSERT INTO open_finance_credentials (client_id, secret_enc, created_by) VALUES ($1, $2, $3)
+		ON CONFLICT (ledger_id) DO UPDATE SET client_id = EXCLUDED.client_id, secret_enc = EXCLUDED.secret_enc,
+		  created_by = EXCLUDED.created_by, updated_at = now()`, clientID, secretEnc, nz(s.userID))
+}
+
+func (s *Store) DeleteOpenFinanceCredentials() error {
+	return s.exec(`DELETE FROM open_finance_credentials`)
+}

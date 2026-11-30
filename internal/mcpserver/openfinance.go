@@ -23,13 +23,18 @@ type ofItemOut struct {
 }
 
 type ofItemsOut struct {
-	Enabled bool        `json:"enabled" jsonschema:"o servidor tem Open Finance configurado"`
+	Allowed bool        `json:"allowed" jsonschema:"o administrador liberou o Open Finance para esta conta"`
+	Account bool        `json:"account" jsonschema:"a conta Pluggy (Meu Pluggy) da carteira está cadastrada; cadastrar é só no app, em Perfil → Open Finance"`
+	Enabled bool        `json:"enabled" jsonschema:"liberado e com conta cadastrada: pode conectar bancos e sincronizar"`
 	Items   []ofItemOut `json:"items"`
 }
 
 func (t *tools) listOpenFinance(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, ofItemsOut, error) {
 	svc := t.svcFor(ctx)
-	out := ofItemsOut{Enabled: svc.OpenFinanceEnabled(), Items: []ofItemOut{}}
+	out := ofItemsOut{Allowed: svc.OpenFinanceAllowed(), Enabled: svc.OpenFinanceEnabled(), Items: []ofItemOut{}}
+	if acc, err := svc.OpenFinanceAccount(); err == nil {
+		out.Account = acc.Configured
+	}
 	items, err := svc.OpenFinanceItems()
 	if err != nil {
 		return nil, out, toolErr(err)
