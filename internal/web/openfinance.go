@@ -202,11 +202,16 @@ func (s *Server) setOpenFinanceBank(w http.ResponseWriter, r *http.Request) {
 
 // savePluggyAccount stores the wallet's own Pluggy credentials (Meu Pluggy).
 func (s *Server) savePluggyAccount(w http.ResponseWriter, r *http.Request) {
-	if err := svcOf(r).SaveOpenFinanceCredentials(r.FormValue("client_id"), r.FormValue("client_secret")); err != nil {
+	orphans, err := svcOf(r).SaveOpenFinanceCredentials(r.FormValue("client_id"), r.FormValue("client_secret"))
+	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	profileDone(w, r, tabBanks, "Conta Pluggy salva. Agora conecte o banco.")
+	msg := "Conta Pluggy salva. Agora conecte o banco."
+	if orphans > 0 {
+		msg = fmt.Sprintf("Conta Pluggy salva. %d conexão(ões) foram criadas por outra conta Pluggy: desconecte e conecte o banco de novo.", orphans)
+	}
+	profileDone(w, r, tabBanks, msg)
 }
 
 func (s *Server) deletePluggyAccount(w http.ResponseWriter, r *http.Request) {

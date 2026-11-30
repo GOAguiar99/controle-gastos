@@ -3,7 +3,6 @@ package app
 import (
 	"bytes"
 	"context"
-	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -117,10 +116,12 @@ func NewPluggy(clientID, clientSecret string) *Pluggy {
 	return &Pluggy{ClientID: clientID, ClientSecret: clientSecret, Client: &http.Client{Timeout: 30 * time.Second}}
 }
 
+// ClientUserID tags the items a ledger creates in this Pluggy application. It
+// depends on the client id, not the secret, so rotating the secret keeps the
+// connections (items are only reachable with this application's credentials).
 func (p *Pluggy) ClientUserID(ledgerID int64) string {
-	m := hmac.New(sha256.New, []byte(p.ClientSecret))
-	fmt.Fprintf(m, "controle-gastos ledger %d", ledgerID)
-	return "cg-" + hex.EncodeToString(m.Sum(nil))[:32]
+	h := sha256.Sum256([]byte(fmt.Sprintf("controle-gastos ledger %d|%s", ledgerID, p.ClientID)))
+	return "cg-" + hex.EncodeToString(h[:])[:32]
 }
 
 func (p *Pluggy) apiKey(ctx context.Context) (string, error) {

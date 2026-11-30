@@ -947,7 +947,7 @@ func (s *Server) profilePage(tab string) http.HandlerFunc {
 // profileData loads only what the tab shows.
 func (s *Server) profileData(r *http.Request, tab string) (page, error) {
 	st := svcOf(r).Store()
-	data := page{"Title": "Perfil", "Tab": tab, "MCPEnabled": s.mcp != nil, "OFEnabled": svcOf(r).OpenFinanceEnabled(), "OFAllowed": svcOf(r).OpenFinanceAllowed()}
+	data := page{"Title": "Perfil", "Tab": tab, "MCPEnabled": s.mcp != nil, "OFEnabled": svcOf(r).OpenFinanceEnabled(), "OFAllowed": svcOf(r).OpenFinanceAllowed(), "OFOrphanMsg": app.OFOrphanMsg}
 	switch tab {
 	case tabAccount:
 		snap, _ := st.LatestSnapshot()

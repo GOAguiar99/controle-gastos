@@ -24,6 +24,11 @@ const ofExternalPrefix = "pluggy:"
 // posts late; the seen table keeps them from being imported twice.
 const ofResync = 30 * 24 * time.Hour
 
+// OFOrphanMsg is the sync error of a connection the wallet's Pluggy account
+// can't see: it was created by another account (e.g. the server's, before
+// each person had their own). The fix is to reconnect the bank.
+const OFOrphanMsg = "Esta conexão foi criada por outra conta Pluggy: desconecte e conecte o banco de novo."
+
 // errOFOff says why Open Finance can't be used by this wallet now.
 func (s *Service) errOFOff() error {
 	if !s.ofAllowed {
@@ -83,43 +88,62 @@ var reClientID = regexp.MustCompile(`^[A-Za-z0-9-]{8,64}$`)
 
 // SaveOpenFinanceCredentials stores the wallet's own Pluggy account (the
 // application of its Meu Pluggy), after Pluggy accepts it. The secret is
-// sealed with the server key and never shown again.
-func (s *Service) SaveOpenFinanceCredentials(clientID, secret string) error {
+// sealed with the server key and never shown again. It returns how many
+// connections the new account can't see (created by another account): they
+// are flagged with OFOrphanMsg so the person reconnects them.
+func (s *Service) SaveOpenFinanceCredentials(clientID, secret string) (orphans int, err error) {
 	if !s.ofAllowed {
-		return s.errOFOff()
+		return 0, s.errOFOff()
 	}
 	if s.sealer == nil || s.ofFactory == nil {
-		return invalid("o servidor ainda não tem a chave para guardar credenciais (APP_DATA_KEY): avise o administrador")
+		return 0, invalid("o servidor ainda não tem a chave para guardar credenciais (APP_DATA_KEY): avise o administrador")
 	}
 	clientID, secret = strings.TrimSpace(clientID), strings.TrimSpace(secret)
 	if !reClientID.MatchString(clientID) {
-		return invalid("client id inválido: copie o da sua aplicação em dashboard.pluggy.ai")
+		return 0, invalid("client id inválido: copie o da sua aplicação em dashboard.pluggy.ai")
 	}
 	if secret == "" || len(secret) > 200 {
-		return invalid("client secret inválido")
+		return 0, invalid("client secret inválido")
 	}
 	old, had, err := s.st.OpenFinanceCredentials()
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if had && old.ClientID != clientID {
 		items, err := s.st.OpenFinanceItems()
 		if err != nil {
-			return err
+			return 0, err
 		}
 		if len(items) > 0 {
-			return invalid("desconecte os bancos antes de trocar de conta Pluggy: as conexões pertencem à conta atual")
+			return 0, invalid("desconecte os bancos antes de trocar de conta Pluggy: as conexões pertencem à conta atual")
 		}
 	}
 	if err := s.ofFactory(clientID, secret).Verify(s.st.Context()); err != nil {
-		return err
+		return 0, err
 	}
 	if err := s.st.SaveOpenFinanceCredentials(clientID, s.sealer.Seal(secret)); err != nil {
-		return err
+		return 0, err
 	}
 	s.of, s.ofTried = nil, false
 	Audit("open_finance_credentials_saved", "ledger_id", s.st.LedgerID())
-	return nil
+	// connections made by another account (the server's, before each person
+	// had their own) are invisible to this one: flag them to reconnect
+	items, err := s.st.OpenFinanceItems()
+	if err != nil {
+		return 0, err
+	}
+	client := s.client()
+	for _, it := range items {
+		pi, ierr := client.Item(s.st.Context(), it.ItemID)
+		var he *httpError
+		if (errors.As(ierr, &he) && he.status == http.StatusNotFound) || (ierr == nil && pi.ClientUserID != client.ClientUserID(s.st.LedgerID())) {
+			if err := s.st.MarkOpenFinanceSync(it.ID, it.Status, OFOrphanMsg, s.now(), time.Time{}); err != nil {
+				return orphans, err
+			}
+			orphans++
+		}
+	}
+	return orphans, nil
 }
 
 // DeleteOpenFinanceCredentials removes the wallet's Pluggy account; the banks
@@ -230,7 +254,8 @@ func (s *Service) UnlinkOpenFinance(id int64) error {
 		return err
 	}
 	Audit("open_finance_unlinked", "ledger_id", s.st.LedgerID(), "item", id)
-	if s.client() != nil {
+	// an orphan belongs to another Pluggy account: this one can't delete it
+	if s.client() != nil && it.SyncError != OFOrphanMsg {
 		if err := s.of.DeleteItem(s.st.Context(), it.ItemID); err != nil {
 			var he *httpError
 			if !errors.As(err, &he) || he.status != http.StatusNotFound {
@@ -418,11 +443,15 @@ func (s *Service) syncItem(it db.OpenFinanceItem, exclude map[string]bool) OFIte
 func (s *Service) ofRows(it db.OpenFinanceItem) (status string, rows []OFRow, err error) {
 	ctx := s.st.Context()
 	pi, err := s.of.Item(ctx, it.ItemID)
+	var he *httpError
+	if errors.As(err, &he) && he.status == http.StatusNotFound {
+		return "", nil, invalid("%s", OFOrphanMsg)
+	}
 	if err != nil {
 		return "", nil, err
 	}
 	if pi.ClientUserID != s.of.ClientUserID(s.st.LedgerID()) {
-		return "", nil, invalid("esta conexão não pertence mais a esta carteira")
+		return "", nil, invalid("%s", OFOrphanMsg)
 	}
 	from := it.ImportFrom
 	if !it.SyncedAt.IsZero() {
