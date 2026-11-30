@@ -91,3 +91,24 @@ func TestBudgetProjection(t *testing.T) {
 		t.Fatalf("past month: %+v", p)
 	}
 }
+
+func TestBudgetDailySeries(t *testing.T) {
+	es := []Entry{
+		spend("2026-10-31", 99999), // last month: out of Daily, but in the week (Saturday)
+		spend("2026-11-01", 10000),
+		spend("2026-11-01", 5000),
+		spend("2026-11-03", 20000), // Tuesday
+		spend("2026-11-05", 7000),  // after today: out
+	}
+	b := ComputeBudget(es, 800000, day("2026-11-04"), 0) // Wednesday; week 02/11–08/11
+	if len(b.Daily) != 4 || b.Daily[0] != 15000 || b.Daily[1] != 0 || b.Daily[2] != 20000 || b.Daily[3] != 0 {
+		t.Fatalf("daily: %v", b.Daily)
+	}
+	if b.WeekDaily != [7]int64{0, 20000, 0, 0, 0, 0, 0} {
+		t.Fatalf("week daily: %v", b.WeekDaily)
+	}
+	p := PastBudget(es, 800000, MonthOf(day("2026-11-01")))
+	if len(p.Daily) != 30 || p.Daily[4] != 7000 || p.WeekDaily != [7]int64{} {
+		t.Fatalf("past: %v %v", p.Daily, p.WeekDaily)
+	}
+}

@@ -1087,3 +1087,34 @@ dialog.dlg h2 { margin: 0 0 8px; font-size: 1.1rem; }
 .of-connect { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 12px; }
 .of-how { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
 .steps { padding-left: 18px; }
+
+/* ---------- home: small charts ---------- */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.spark { position: relative; height: 40px; margin-top: 4px; }
+.spark.week-bars { height: 62px; margin-top: 6px; }
+.burnup { position: relative; height: 96px; margin: 6px 0 2px; }
+.legend-dash { display: inline-block; width: 16px; border-top: 2px dashed var(--muted); opacity: .6; vertical-align: middle; }
+.budget-hero, .kpis.kpis-3 { align-items: stretch; }
+.kpis.kpis-3 .kpi { justify-content: flex-start; }
+.next-months .flow-stats { margin-bottom: 8px; }
+.chart.flow-main { height: 200px; }
+.next-months .flow-note { margin: 8px 0 0; }
+.bars.cats { display: grid; grid-template-columns: minmax(90px, 1.1fr) 2fr auto; gap: 10px; align-items: center; }
+.bars.cats li { display: contents; }
+.bars.cats .num { text-align: right; white-space: nowrap; }
+.bar .b-resto { background: var(--muted); opacity: .45; }
+.bars.cats .bar { position: relative; overflow: visible; }
+.bars.cats .bar > span { overflow: hidden; }
+.avg-tick { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--text); opacity: .55; border-radius: 1px; }
+.avg-tick.inline { position: static; display: inline-block; height: .9em; vertical-align: -2px; margin: 0 4px 0 0; }
+.cat-delta { font-weight: 600; margin-left: 4px; }
+.cat-delta.up { color: var(--expense); }
+.cat-delta.down { color: var(--income); }
+.cats-legend { margin: 10px 0 0; font-size: .78rem; }
+@media (max-width: 640px) {
+  .budget-hero { grid-template-columns: 1fr; }
+  .chart.flow-main { height: 180px; }
+  .bars.cats { grid-template-columns: minmax(80px, 1fr) 1fr auto; }
+  .bars.cats .num { display: flex; flex-direction: column; align-items: flex-end; }
+  .cat-delta { margin-left: 0; }
+}

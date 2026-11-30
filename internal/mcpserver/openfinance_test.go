@@ -77,7 +77,7 @@ func TestBudgetTools(t *testing.T) {
 		t.Fatalf("no target yet: %+v", b)
 	}
 	call(t, cs, "set_budget", map[string]any{"monthly_amount": 7000}, &b, false)
-	if !b.Set || b.Target.Cents != 700000 || b.WeekStart != "2026-11-16" || b.WeekEnd != "2026-11-22" || b.WeekLimit.Cents != 700000*12/52 || b.WeekOver {
+	if !b.Set || b.Target.Cents != 700000 || b.WeekStart != "2026-11-16" || b.WeekEnd != "2026-11-22" || b.WeekLimit.Cents != 700000*12/52 || b.WeekOver || len(b.Daily) < 16 || len(b.Daily) > 22 {
 		t.Fatalf("budget: %+v", b)
 	}
 	call(t, cs, "set_budget", map[string]any{"monthly_amount": -1}, nil, true)

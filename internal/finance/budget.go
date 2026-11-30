@@ -26,6 +26,12 @@ type Budget struct {
 	Over      bool  // a projeção passa da meta
 	WeekOver  bool  // a semana passou da cota
 	Closed    bool  // mês já encerrado: sem semana, Projected = Spent
+
+	// Daily is the month's purchases per day, from day 1 through today (the
+	// whole month when Closed): Daily[0] is day 1. The pace chart sums it.
+	Daily []int64
+	// WeekDaily is the week's purchases per weekday, Monday first.
+	WeekDaily [7]int64
 }
 
 // WeekQuota is a month target spread over the weeks of a year.
@@ -61,6 +67,7 @@ func ComputeBudget(entries []Entry, target int64, today time.Time, baseline int6
 
 	ws := today.AddDate(0, 0, -((int(today.Weekday()) + 6) % 7)) // Monday
 	b.WeekStart, b.WeekEnd = ws, ws.AddDate(0, 0, 6)
+	b.Daily = make([]int64, today.Day())
 
 	for _, e := range entries {
 		if !e.Variable() || e.Projected {
@@ -73,9 +80,11 @@ func ComputeBudget(entries []Entry, target int64, today time.Time, baseline int6
 		v := budgetAmount(e)
 		if !d.Before(first) {
 			b.Spent += v
+			b.Daily[d.Day()-1] += v
 		}
 		if !d.Before(ws) {
 			b.WeekSpent += v
+			b.WeekDaily[(int(d.Weekday())+6)%7] += v
 		}
 	}
 	b.Remaining = target - b.Spent
@@ -108,6 +117,6 @@ func PastBudget(entries []Entry, target int64, m Month) Budget {
 	}
 	b := ComputeBudget(in, target, m.Last(), 0)
 	b.Closed = true
-	b.WeekStart, b.WeekEnd, b.WeekSpent, b.WeekRemaining, b.WeekOver = time.Time{}, time.Time{}, 0, 0, false
+	b.WeekStart, b.WeekEnd, b.WeekSpent, b.WeekRemaining, b.WeekOver, b.WeekDaily = time.Time{}, time.Time{}, 0, 0, false, [7]int64{}
 	return b
 }

@@ -22,6 +22,7 @@
     Chart.defaults.maintainAspectRatio = false;
     Chart.defaults.plugins.legend.labels.boxWidth = 12;
     Chart.defaults.plugins.legend.labels.boxHeight = 12;
+    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) Chart.defaults.animation = false;
     Chart.defaults.plugins.tooltip.callbacks.label = function (ctx) {
       var v = ctx.parsed.y;
       return v == null ? null : ' ' + ctx.dataset.label + ': ' + cgMoney.text(brl.format(v));
@@ -58,7 +59,7 @@
           labels: d.flowX.map(function (s) { var p = s.split('-'); return p[2] + '/' + p[1] + '/' + p[0].slice(2); }),
           datasets: [{
             label: 'Saldo projetado', data: d.flowY, stepped: 'before', pointRadius: 0, pointHitRadius: 8, borderWidth: 2,
-            borderColor: C.balance, fill: { target: { value: 0 }, above: 'rgba(21,101,192,.10)', below: 'rgba(198,40,40,.16)' },
+            borderColor: C.balance, fill: { target: { value: 0 }, above: C.balance + '1a', below: C.expense + '29' },
             segment: { borderColor: function (ctx) { return ctx.p1.parsed.y < 0 ? C.expense : C.balance; } }
           }]
         },
@@ -69,8 +70,89 @@
         }
       });
     }
+
+    // ---- small charts: no axes, no legend, a tooltip only ----
+    var bare = { x: { display: false }, y: { display: false, beginAtZero: true } };
+    function tip(title) {
+      return { displayColors: false, callbacks: { title: title || function (it) { return it[0].label; },
+        label: function (ctx) { return ctx.parsed.y == null ? null : cgMoney.text(brl.format(ctx.parsed.y)); } } };
+    }
+
+    // Monthly bars, the last one (the month on screen) solid, the others faded.
+    function sparkBars(id, data, color) {
+      var c = document.getElementById(id);
+      if (!c || !data || !data.length) return;
+      new Chart(c, {
+        type: 'bar',
+        data: { labels: d.kpiX, datasets: [{ data: data, borderRadius: 3, borderSkipped: 'start', barPercentage: .7, categoryPercentage: 1,
+          backgroundColor: data.map(function (_, i) { return i === data.length - 1 ? color : color + '59'; }) }] },
+        options: { plugins: { legend: { display: false }, tooltip: tip() }, scales: bare, layout: { padding: { top: 2 } } }
+      });
+    }
+    sparkBars('sparkIn', d.kpiIn, C.income);
+    sparkBars('sparkOut', d.kpiOut, C.expense);
+
+    var b = d.bud;
+    // Budget burn-up: purchases so far against the even pace to the target.
+    var cb = document.getElementById('chartBudget');
+    if (b && cb) {
+      var days = [], acc = [], ideal = [], proj = [], sum = 0;
+      for (var i = 0; i < b.days; i++) {
+        days.push(i + 1);
+        if (i < b.daily.length) { sum += b.daily[i]; acc.push(sum); } else acc.push(null);
+        ideal.push(b.target * (i + 1) / b.days);
+        proj.push(null);
+      }
+      var t = b.daily.length - 1;
+      if (t < b.days - 1) { // dotted run from today to the month-end projection
+        for (var k = t; k < b.days; k++) proj[k] = sum + (b.projected - sum) * (k - t) / (b.days - 1 - t);
+      }
+      new Chart(cb, {
+        type: 'line',
+        data: { labels: days, datasets: [
+          { label: 'Compras', data: acc, borderColor: C.card, borderWidth: 2, pointRadius: 0, pointHitRadius: 6, tension: 0,
+            segment: { borderColor: function (ctx) { return ctx.p1.parsed.y > ideal[ctx.p1DataIndex] ? C.expense : C.card; } } },
+          { label: 'Projeção', data: proj, borderColor: C.muted, borderWidth: 2, borderDash: [2, 4], pointRadius: 0, pointHitRadius: 0 },
+          { label: 'Ritmo da meta', data: ideal, borderColor: C.muted + '99', borderWidth: 2, borderDash: [6, 4], pointRadius: 0, pointHitRadius: 0 }
+        ] },
+        options: {
+          interaction: { mode: 'index', intersect: false },
+          plugins: { legend: { display: false }, tooltip: { filter: function (it) { return it.datasetIndex === 0; },
+            callbacks: { title: function (it) { return 'Dia ' + it[0].label; },
+              label: function (ctx) { var i = ctx.dataIndex; return ' ' + cgMoney.text(brl.format(ctx.parsed.y)) + ' de ' + cgMoney.text(brl.format(ideal[i])) + ' no ritmo'; } } } },
+          scales: { x: { display: false }, y: { display: false, beginAtZero: true, suggestedMax: Math.max(b.target, b.projected) } }
+        }
+      });
+    }
+
+    // Week: purchases per day, Monday to Sunday, with the even daily quota.
+    var cw = document.getElementById('chartWeek');
+    if (b && cw && b.weekStart) {
+      var ws = new Date(b.weekStart + 'T00:00:00');
+      var names = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'];
+      var dayQuota = b.weekQuota / 7;
+      var week = b.week.map(function (v, i) { return i > b.weekToday ? null : v; });
+      new Chart(cw, {
+        data: { labels: names, datasets: [
+          { type: 'bar', data: week, borderRadius: 3, borderSkipped: 'start', barPercentage: .7, categoryPercentage: 1, minBarLength: 2,
+            backgroundColor: week.map(function (v, i) { var c = v > dayQuota ? C.expense : C.card; return i === b.weekToday ? c : c + '8c'; }) },
+          { type: 'line', data: names.map(function () { return dayQuota; }), borderColor: C.muted, borderWidth: 1, borderDash: [3, 3], pointRadius: 0, pointHitRadius: 0 }
+        ] },
+        options: {
+          plugins: { legend: { display: false }, tooltip: { displayColors: false, filter: function (it) { return it.datasetIndex === 0; },
+            callbacks: { title: function (it) { var dt = new Date(ws); dt.setDate(ws.getDate() + it[0].dataIndex); return it[0].label + ' ' + dt.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }); },
+              label: function (ctx) { return cgMoney.text(brl.format(ctx.parsed.y)); } } } },
+          scales: { x: { display: true, grid: { display: false }, border: { display: false }, ticks: { font: { size: 10 }, padding: 0,
+            color: function (ctx) { return ctx.index === b.weekToday ? C.card : C.muted; } } }, y: { display: false, beginAtZero: true, suggestedMax: dayQuota * 1.4 } }
+        }
+      });
+    }
   }
 
+  // "detalhes →" links open the collapsed section they point to.
+  document.querySelectorAll('[data-open-details]').forEach(function (a) {
+    a.addEventListener('click', function () { var t = document.getElementById(a.dataset.openDetails); if (t) t.open = true; });
+  });
 
   // ---- filters ----
   function keep(period) {

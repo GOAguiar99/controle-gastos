@@ -30,6 +30,82 @@ type catTotal struct {
 	Total  int64
 	Count  int
 	groups map[finance.Bucket]int64
+	// Avg is the category's average over the closed months before (0 = no
+	// usual value); Delta is Total against it, set only for closed months.
+	Avg   int64
+	Delta float64
+}
+
+// catDeltaMin is the smallest change against the usual value worth flagging.
+const catDeltaMin = 0.15
+
+// Notable says the month differs enough from the usual value to flag it.
+func (c catTotal) Notable() bool { return c.DeltaAbs() >= catDeltaMin }
+
+func (c catTotal) DeltaAbs() float64 { return max(c.Delta, -c.Delta) }
+
+// catAvgMonths is how many months before the one on screen make a category's usual value.
+const catAvgMonths = 3
+
+// topCats is how many categories the home page lists before "Outras".
+const topCats = 8
+
+// withHistory sets each category's usual value: its average over the months
+// with spending among the catAvgMonths before sel (months before the wallet
+// had data don't count as zero), when it shows up in most of them. The delta
+// is only meaningful for a closed month (a partial one is always "below").
+func withHistory(cats []catTotal, es []finance.Entry, sel, cur finance.Month) {
+	sums := map[string]int64{}
+	seen := map[string]map[finance.Month]bool{}
+	months := map[finance.Month]bool{}
+	for _, e := range es {
+		m := e.Month()
+		if e.Kind != finance.Expense || e.Projected || m < sel.Add(-catAvgMonths) || m >= sel || m >= cur {
+			continue
+		}
+		months[m] = true
+		sums[e.Category] += e.Amount
+		if seen[e.Category] == nil {
+			seen[e.Category] = map[finance.Month]bool{}
+		}
+		seen[e.Category][m] = true
+	}
+	n := len(months)
+	if n < 2 { // one month is not a usual value
+		return
+	}
+	for i := range cats {
+		c := &cats[i]
+		if len(seen[c.Name])*2 <= n { // a one-off, not a habit
+			continue
+		}
+		c.Avg = sums[c.Name] / int64(n)
+		if sel < cur && c.Avg > 0 {
+			c.Delta = float64(c.Total-c.Avg) / float64(c.Avg)
+		}
+	}
+}
+
+// topCategories keeps the n largest and folds the rest into one "Outras" row.
+func topCategories(cats []catTotal, n int) []catTotal {
+	if len(cats) <= n+1 {
+		return cats
+	}
+	rest := catTotal{Name: fmt.Sprintf("Outras (%d)", len(cats)-n), Bucket: "resto"} // neutral bar
+	for _, c := range cats[n:] {
+		rest.Total += c.Total
+		rest.Count += c.Count
+	}
+	return append(cats[:n:n], rest)
+}
+
+// catMax is the longest bar: a category's total or usual value.
+func catMax(cats []catTotal) int64 {
+	var m int64
+	for _, c := range cats {
+		m = max(m, c.Total, c.Avg)
+	}
+	return m
 }
 
 func byCategory(es []finance.Entry) []catTotal {
@@ -117,6 +193,8 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 
 	monthEntries := filter(o.Entries, func(e finance.Entry) bool { return e.Month() == sel })
 	expCats := byCategory(filter(monthEntries, func(e finance.Entry) bool { return e.Kind == finance.Expense }))
+	withHistory(expCats, o.Entries, sel, cur)
+	expCats = topCategories(expCats, topCats)
 	var projectedCount int
 	for _, e := range monthEntries {
 		if e.Projected {
@@ -133,8 +211,24 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		ComIn   []float64 `json:"comIn"`
 		// with the forecast on, the bars are Fixos e dívidas / Dia a dia / Acima da média
 		ComBars []comBar `json:"comBars"`
+		// KPI sparklines: income and expenses of the months up to the one on screen
+		KpiX   []string  `json:"kpiX"`
+		KpiIn  []float64 `json:"kpiIn"`
+		KpiOut []float64 `json:"kpiOut"`
+		// budget pace: purchases per day of the month and of the week
+		Bud *budChart `json:"bud,omitempty"`
 	}
 	var cd chartData
+	if end := monthIndex(flowRows, sel); end >= 0 {
+		for _, fm := range flowRows[max(0, end-kpiMonths+1) : end+1] {
+			cd.KpiX = append(cd.KpiX, shortMonth(fm.Month))
+			cd.KpiIn = append(cd.KpiIn, reais(fm.In))
+			cd.KpiOut = append(cd.KpiOut, reais(fm.Out))
+		}
+	}
+	if budget.Set {
+		cd.Bud = newBudChart(budget.Budget)
+	}
 	for _, p := range flow.Points {
 		cd.FlowX = append(cd.FlowX, p.Date.Format("2006-01-02"))
 		cd.FlowY = append(cd.FlowY, reais(p.Balance))
@@ -169,10 +263,50 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		"Today": today, "Sum": selSum, "Limits": lim, "Snap": o.Snapshot, "Flow": flow, "Cash": o.Cash,
 		"FlowRows": rows, "PastTot": pastTot, "NextTot": nextTot,
 		"PastN": len(pastRows), "NextN": len(nextRows),
-		"ExpCats": expCats, "ProjectedCount": projectedCount, "Chart": cd,
+		"ExpCats": expCats, "CatMax": catMax(expCats), "CatAvgFrom": sel.Add(-catAvgMonths), "CatAvgTo": sel.Add(-1), "CatClosed": sel < cur, "ProjectedCount": projectedCount, "Chart": cd,
 		"Fc": o.Forecast, "FcEnd": fcEnd(o.Forecast),
 		"CardPct": barPct(selSum.Card, lim.CardLimit), "CardRatio": ratioOf(selSum.Card, lim.CardLimit),
 	})
+}
+
+// kpiMonths is how many months the income and expense sparklines show.
+const kpiMonths = 6
+
+func monthIndex(rows []finance.FlowMonth, m finance.Month) int {
+	for i, fm := range rows {
+		if fm.Month == m {
+			return i
+		}
+	}
+	return -1
+}
+
+// budChart is the budget's pace for the charts, in reais.
+type budChart struct {
+	Days      int        `json:"days"`      // days in the month
+	Daily     []float64  `json:"daily"`     // purchases per day, day 1 through today
+	Target    float64    `json:"target"`    // monthly target
+	Projected float64    `json:"projected"` // month-end estimate
+	Week      [7]float64 `json:"week"`      // purchases per weekday, Monday first
+	WeekQuota float64    `json:"weekQuota"`
+	WeekToday int        `json:"weekToday"` // today's weekday, Monday = 0
+	WeekStart string     `json:"weekStart"` // YYYY-MM-DD
+}
+
+func newBudChart(b finance.Budget) *budChart {
+	c := &budChart{Days: b.Month.Last().Day(), Target: reais(b.Target), Projected: reais(b.Projected),
+		WeekQuota: reais(b.WeekQuota), WeekToday: len(b.Daily) - 1}
+	for _, v := range b.Daily {
+		c.Daily = append(c.Daily, reais(v))
+	}
+	for i, v := range b.WeekDaily {
+		c.Week[i] = reais(v)
+	}
+	if !b.WeekStart.IsZero() {
+		c.WeekStart = b.WeekStart.Format("2006-01-02")
+		c.WeekToday = int(b.Month.First().AddDate(0, 0, len(b.Daily)-1).Sub(b.WeekStart).Hours() / 24)
+	}
+	return c
 }
 
 // comBar is one stacked bar series of the monthly flow chart.

@@ -26,14 +26,17 @@
       {{else}}<strong class="budget-big">{{brl .WeekRemaining}} <small>resta</small></strong>{{end}}
       <span class="kpi-sub">gasto {{brl .WeekSpent}} de {{brl .WeekQuota}}</span>
       <div class="meter{{if .WeekOver}} over{{end}}"><span style="width: {{barPct .WeekSpent .WeekQuota}}%"></span></div>
+      <div class="spark week-bars" aria-hidden="true"><canvas id="chartWeek"></canvas></div>
+      <p class="sr-only">Compras por dia da semana, de segunda a domingo; a linha marca a cota diária média.</p>
     </article>
     <article class="card budget-month{{if neg .Remaining}} over{{end}}">
       <span class="kpi-label">Compras de {{.Month.LongLabel}} <button type="button" class="link small" data-dialog-open="dlg-meta" title="Mudar a meta">meta {{brl .Target}}</button></span>
       {{if neg .Remaining}}<strong class="budget-big negc">{{brl (abs .Remaining)}} <small>acima</small></strong>
       {{else}}<strong class="budget-big">{{brl .Remaining}} <small>resta</small></strong>{{end}}
       <span class="kpi-sub">gasto {{brl .Spent}} de {{brl .Target}}</span>
-      <div class="meter{{if gt .Spent .Target}} over{{end}}"><span style="width: {{barPct .Spent .Target}}%"></span></div>
-      <span class="kpi-sub{{if .Over}} warn-text{{end}}">Projeção {{brl .Projected}}{{if .Over}} · passa da meta{{end}}</span>
+      <div class="burnup" aria-hidden="true"><canvas id="chartBudget"></canvas></div>
+      <p class="sr-only">Compras acumuladas no mês contra o ritmo ideal até a meta de {{brl .Target}}; projeção de {{brl .Projected}} no fim do mês.</p>
+      <span class="kpi-sub{{if .Over}} warn-text{{end}}"><span class="legend-dash" aria-hidden="true"></span>ritmo da meta · Projeção {{brl .Projected}}{{if .Over}} · passa da meta{{end}}</span>
     </article>
   </div>
   {{else}}
@@ -58,10 +61,13 @@
   <article class="kpi">
     <span class="kpi-label">Entradas</span>
     <strong class="kpi-value pos">{{brl .Sum.Income}}</strong>
+    {{if .Chart.KpiX}}<div class="spark" aria-hidden="true"><canvas id="sparkIn"></canvas></div>
+    <span class="kpi-sub">últimos {{len .Chart.KpiX}} meses</span>{{end}}
   </article>
   <article class="kpi">
     <span class="kpi-label">Saídas</span>
     <strong class="kpi-value negc">{{brl .Sum.Expense}}</strong>
+    {{if .Chart.KpiX}}<div class="spark" aria-hidden="true"><canvas id="sparkOut"></canvas></div>{{end}}
     <span class="kpi-sub">inclui a fatura que vence em {{.Month.Label}} · sobra <span class="{{if neg .Sum.Balance}}negc{{end}}">{{brl .Sum.Balance}}</span></span>
   </article>
   <article class="kpi cash">
@@ -71,6 +77,36 @@
     {{else}}<span class="kpi-sub warn-text">Informe o saldo atual</span>{{end}}
   </article>
 </div>
+</section>
+
+<section class="home-block" aria-labelledby="prox-t">
+  <article class="card next-months">
+    <div class="card-head"><h2 id="prox-t">Próximos meses <span class="muted">· saldo projetado</span></h2><a class="link" href="#fluxo" data-open-details="fluxo">detalhes →</a></div>
+    <div class="flow-stats">
+      <div><span>Hoje</span><strong class="{{if neg .Flow.Current}}negc{{end}}">{{brl .Flow.Current}}</strong></div>
+      <div><span>Menor saldo</span><strong class="{{if neg .Flow.Low}}negc{{end}}">{{brl .Flow.Low}}</strong><small>{{dmy .Flow.LowDate}}</small></div>
+      {{with index .Flow.Months (add (len .Flow.Months) -1)}}<div><span>Em {{.Month.Label}}</span><strong class="{{if neg .Closing}}negc{{end}}">{{brl .Closing}}</strong></div>{{end}}
+      {{if not (isZeroTime .Flow.FirstNegative)}}<div class="alert"><span>Fica negativo em</span><strong>{{dmy .Flow.FirstNegative}}</strong></div>{{end}}
+    </div>
+    <div class="chart flow-main"><canvas id="chartFlow" aria-label="Saldo projetado dia a dia"></canvas></div>
+    <p class="hint flow-note">{{if .Fc.Active}}Inclui a média do seu gasto do dia a dia ({{brl .Fc.Base.Average}}/mês).{{else}}Só o que já está lançado: recorrências, parcelas e gastos futuros.{{end}}</p>
+  </article>
+</section>
+
+<section class="home-block">
+  <article class="card">
+    <div class="card-head"><h2>Por categoria <span class="muted">· {{.Month.LongLabel}}</span></h2><a class="link" href="/gastos?mes={{.Month}}">ver gastos →</a></div>
+    {{if .ExpCats}}
+    <ul class="bars cats">
+      {{range .ExpCats}}
+      <li><span class="bar-label">{{.Name}}</span>
+        <span class="bar"{{if .Avg}} title="Média de {{$.CatAvgFrom.Label}} a {{$.CatAvgTo.Label}}: {{brl .Avg}}"{{end}}><span class="b-{{.Bucket}}" style="width: {{barPct .Total $.CatMax}}%"></span>{{if .Avg}}<i class="avg-tick" style="left: {{barPct .Avg $.CatMax}}%"></i>{{end}}</span>
+        <span class="num">{{brl .Total}}{{if .Notable}} <small class="cat-delta {{if gt .Delta 0.0}}up">↑{{else}}down">↓{{end}} {{pct .DeltaAbs}}</small>{{end}}</span></li>
+      {{end}}
+    </ul>
+    <p class="hint cats-legend"><i class="avg-tick inline" aria-hidden="true"></i> média de {{.CatAvgFrom.Label}} a {{.CatAvgTo.Label}}</p>
+    {{else}}<p class="empty">Nenhum gasto neste mês.</p>{{end}}
+  </article>
 </section>
 
 <dialog id="dlg-caixa" class="dlg" aria-labelledby="dlg-caixa-t">
@@ -96,38 +132,12 @@
   </form>
 </dialog>
 
-<details class="card more-details" id="mais-numeros">
-  <summary>Mais números <small class="muted">cartão, limite e rendimento</small></summary>
-  <section class="kpis">
-    <article class="kpi">
-      <span class="kpi-label">Gastos do mês</span>
-      <strong class="kpi-value negc">{{brl .Sum.Expense}}</strong>
-      <span class="kpi-sub">Cartão {{brl .Sum.Card}} · Fixos {{brl .Sum.Fixed}} · Outros {{brl .Sum.Other}}</span>
-    </article>
-    <article class="kpi">
-      <span class="kpi-label">Sobra do mês</span>
-      <strong class="kpi-value {{if neg .Sum.Balance}}negc{{else}}accent{{end}}">{{brl .Sum.Balance}}</strong>
-      <span class="kpi-sub">{{if .Sum.Income}}Poupança {{pct .Sum.SavingsPct}}{{end}}
-        {{with .Sum.Status}}<span class="pill {{if $.Sum.StatusOK}}ok{{else}}warn{{end}}">{{if not $.Sum.StatusOK}}⚠ {{end}}{{.}}</span>{{end}}</span>
-    </article>
-    <article class="kpi">
-      <span class="kpi-label">Cartão do mês</span>
-      <strong class="kpi-value">{{brl .Sum.Card}}</strong>
-      <div class="meter {{if gt .Sum.Card .Limits.CardLimit}}over{{end}}"><span style="width: {{.CardPct}}%"></span></div>
-      <span class="kpi-sub">{{pct .CardRatio}} do limite de {{brl .Limits.CardLimit}}</span>
-    </article>
-    {{if .Cash.Annual}}<article class="kpi">
-      <span class="kpi-label">Rendimento do caixa</span>
-      <strong class="kpi-value">~{{brl .Cash.Monthly}}/mês</strong>
-      <span class="kpi-sub">{{pctNum .Cash.PctOfCDI}}% do CDI ({{pct2 .Cash.CDI}}% a.a. em {{dm .Cash.CDIAsOf}})</span>
-    </article>{{end}}
-  </section>
-</details>
+
 
 {{if .ProjectedCount}}<p class="hint center">Este mês inclui {{.ProjectedCount}} lançamento(s) previsto(s) de recorrências ainda não confirmados.</p>{{end}}
 
 <details class="card more-details" id="fluxo">
-  <summary>Fluxo de caixa <small class="muted">{{.PastN}} meses de histórico + próximos {{.NextN}}</small></summary>
+  <summary>Detalhes do fluxo <small class="muted">{{.PastN}} meses de histórico + próximos {{.NextN}}, previsão e tabela</small></summary>
   <div class="flow-filters" data-flow-filters>
     <div class="seg" role="group" aria-label="Período">
       <button type="button" data-period="all" class="on">Tudo</button>
@@ -167,14 +177,7 @@
   </div>
   <p class="hint flow-note">Meses passados mostram o realizado; do mês atual em diante, {{if .Fc.Active}}o que está lançado (recorrências, parcelas de financiamento e gastos futuros) mais a <strong>média do dia a dia</strong> ({{brl .Fc.Base.Average}}/mês).{{else}}só o que está lançado (recorrências, parcelas de financiamento e gastos futuros).{{end}}
     A <strong>sobra</strong> de cada mês é o que ainda dá para gastar sem mexer no caixa.</p>
-  <div class="flow-stats">
-    <div><span>Hoje</span><strong>{{brl .Flow.Current}}</strong></div>
-    <div><span>Menor saldo</span><strong class="{{if neg .Flow.Low}}negc{{end}}">{{brl .Flow.Low}}</strong><small>{{dmy .Flow.LowDate}}</small></div>
-    {{with index .Flow.Months (add (len .Flow.Months) -1)}}<div><span>Em {{.Month.Label}}</span><strong class="{{if neg .Closing}}negc{{end}}">{{brl .Closing}}</strong></div>{{end}}
-    {{if not (isZeroTime .Flow.FirstNegative)}}<div class="alert"><span>Fica negativo em</span><strong>{{dmy .Flow.FirstNegative}}</strong></div>{{end}}
-  </div>
   <div class="flow-charts" data-flow-part="charts">
-    <div class="chart tall" data-period-hide="past"><canvas id="chartFlow" aria-label="Saldo projetado"></canvas></div>
     <h3>Realizado e comprometido por mês</h3>
     <div class="chart"><canvas id="chartCommitted" aria-label="Entradas e saídas por mês: realizado e comprometido"></canvas></div>
   </div>
@@ -203,21 +206,33 @@
   </div>
 </details>
 
-<section>
-  <article class="card">
-    <div class="card-head"><h2>Por categoria</h2><a class="link" href="/gastos?mes={{.Month}}">ver gastos →</a></div>
-    {{if .ExpCats}}
-    <ul class="bars">
-      {{$max := (index .ExpCats 0).Total}}
-      {{range .ExpCats}}
-      <li><span class="bar-label">{{.Name}}</span>
-        <span class="bar"><span class="b-{{.Bucket}}" style="width: {{barPct .Total $max}}%"></span></span>
-        <span class="num">{{brl .Total}}</span></li>
-      {{end}}
-    </ul>
-    {{else}}<p class="empty">Nenhum gasto neste mês.</p>{{end}}
-  </article>
-</section>
+<details class="card more-details" id="mais-numeros">
+  <summary>Mais números <small class="muted">cartão, limite e rendimento</small></summary>
+  <section class="kpis">
+    <article class="kpi">
+      <span class="kpi-label">Gastos do mês</span>
+      <strong class="kpi-value negc">{{brl .Sum.Expense}}</strong>
+      <span class="kpi-sub">Cartão {{brl .Sum.Card}} · Fixos {{brl .Sum.Fixed}} · Outros {{brl .Sum.Other}}</span>
+    </article>
+    <article class="kpi">
+      <span class="kpi-label">Sobra do mês</span>
+      <strong class="kpi-value {{if neg .Sum.Balance}}negc{{else}}accent{{end}}">{{brl .Sum.Balance}}</strong>
+      <span class="kpi-sub">{{if .Sum.Income}}Poupança {{pct .Sum.SavingsPct}}{{end}}
+        {{with .Sum.Status}}<span class="pill {{if $.Sum.StatusOK}}ok{{else}}warn{{end}}">{{if not $.Sum.StatusOK}}⚠ {{end}}{{.}}</span>{{end}}</span>
+    </article>
+    <article class="kpi">
+      <span class="kpi-label">Cartão do mês</span>
+      <strong class="kpi-value">{{brl .Sum.Card}}</strong>
+      <div class="meter {{if gt .Sum.Card .Limits.CardLimit}}over{{end}}"><span style="width: {{.CardPct}}%"></span></div>
+      <span class="kpi-sub">{{pct .CardRatio}} do limite de {{brl .Limits.CardLimit}}</span>
+    </article>
+    {{if .Cash.Annual}}<article class="kpi">
+      <span class="kpi-label">Rendimento do caixa</span>
+      <strong class="kpi-value">~{{brl .Cash.Monthly}}/mês</strong>
+      <span class="kpi-sub">{{pctNum .Cash.PctOfCDI}}% do CDI ({{pct2 .Cash.CDI}}% a.a. em {{dm .Cash.CDIAsOf}})</span>
+    </article>{{end}}
+  </section>
+</details>
 {{end}}
 
 {{define "flow-total"}}
