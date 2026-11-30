@@ -150,3 +150,32 @@ func TestBudgetWeb(t *testing.T) {
 		t.Fatalf("bad budget: %d", res.StatusCode)
 	}
 }
+
+func TestHomeBudgetAndNav(t *testing.T) {
+	ts, client, env := newTestServer(t)
+	env.mustLogin(t, client, anaUser)
+	home := string(mustGet(t, client, ts.URL+"/"))
+	// no target: a call to set one (dialog, with a no-JS fallback link)
+	if !strings.Contains(home, "Definir meta") || !strings.Contains(home, `data-dialog-open="dlg-meta"`) || !strings.Contains(home, `<dialog id="dlg-meta"`) {
+		t.Fatal("budget call to action or dialog missing")
+	}
+	// the cash update is a dialog, not an inline form
+	if !strings.Contains(home, `<dialog id="dlg-caixa"`) || !strings.Contains(home, `data-dialog-open="dlg-caixa"`) {
+		t.Fatal("cash dialog missing")
+	}
+	// short nav: Início, Gastos, Receitas and the rest under Mais
+	for _, want := range []string{">Início<", `class="nav-more"`, `href="/recorrentes"`, `href="/dividas"`} {
+		if !strings.Contains(home, want) {
+			t.Errorf("nav: missing %s", want)
+		}
+	}
+	// the dialog's form saves the target and comes back home
+	res, _ := client.PostForm(ts.URL+"/config/orcamento", url.Values{"budget": {"7000"}, "back": {"/"}})
+	if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/" {
+		t.Fatalf("save from home: %d %s", res.StatusCode, res.Header.Get("Location"))
+	}
+	home = string(mustGet(t, client, ts.URL+"/"))
+	if !strings.Contains(home, "Esta semana") || !strings.Contains(home, "meta "+string(brl(700000))) || !strings.Contains(home, "Projeção") {
+		t.Fatal("budget hero missing")
+	}
+}

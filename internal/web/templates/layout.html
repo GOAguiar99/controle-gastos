@@ -17,13 +17,17 @@
   <div class="topbar-inner">
     <a class="brand" href="/">Controle de Gastos</a>
     <nav>
-      <a href="/" {{if eq .Nav "dashboard"}}class="on"{{end}}>Dashboard</a>
-      <a href="/receitas" {{if and (eq .Nav "list") .IsIncome}}class="on"{{end}}>Receitas</a>
+      <a href="/" {{if eq .Nav "dashboard"}}class="on"{{end}}>Início</a>
       <a href="/gastos" {{if and (eq .Nav "list") (not .IsIncome)}}class="on"{{end}}>Gastos</a>
-      <a href="/recorrentes" {{if eq .Nav "recurrences"}}class="on"{{end}}>Recorrentes{{with .PendingRecs}} <span class="badge" title="{{.}} sugestão(ões) para revisar">{{.}}</span>{{end}}</a>
-      {{if .CardsOn}}<a href="/cartoes" {{if or (eq .Nav "cards") (eq .Nav "statement")}}class="on"{{end}}>Cartões</a>{{end}}
-      <a href="/dividas" {{if eq .Nav "debts"}}class="on"{{end}}>Dívidas</a>
-      <a href="/como-usar" {{if eq .Nav "guide"}}class="on"{{end}}>Como usar</a>
+      <a href="/receitas" {{if and (eq .Nav "list") .IsIncome}}class="on"{{end}}>Receitas</a>
+      <details class="nav-more" data-menu>
+        <summary class="{{if or (eq .Nav "recurrences") (eq .Nav "cards") (eq .Nav "statement") (eq .Nav "debts")}}on{{end}}">Mais{{with .PendingRecs}} <span class="badge">{{.}}</span>{{end}} <span class="chev" aria-hidden="true">▾</span></summary>
+        <div class="menu-panel" role="menu">
+          <a role="menuitem" href="/recorrentes">Recorrentes{{with .PendingRecs}} <span class="badge" title="{{.}} sugestão(ões) para revisar">{{.}}</span>{{end}}</a>
+          {{if .CardsOn}}<a role="menuitem" href="/cartoes">Cartões</a>{{end}}
+          <a role="menuitem" href="/dividas">Dívidas</a>
+        </div>
+      </details>
     </nav>
     <button type="button" class="theme-toggle money-toggle" data-money-toggle aria-pressed="false" title="Ocultar valores" aria-label="Ocultar valores"><svg class="eye-open" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/></svg><svg class="eye-off" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 3l18 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     <details class="theme-menu" data-menu>
@@ -41,9 +45,10 @@
       <div class="menu-panel" role="menu">
         <div class="menu-head"><strong>{{or .Name .Email}}</strong><span>{{.Email}}</span></div>
         <a role="menuitem" href="/perfil">Conta</a>
-        <a role="menuitem" href="/perfil/preferencias">Preferências <small>limites e categorias</small></a>
+        <a role="menuitem" href="/perfil/preferencias">Preferências <small>orçamento, limites e categorias</small></a>
         <a role="menuitem" href="/perfil/agentes">Agentes de IA <small>conectar assistente</small></a>
         <a role="menuitem" href="/perfil/compartilhar">Compartilhar carteira</a>
+        <a role="menuitem" href="/como-usar">Como usar</a>
         <a role="menuitem" href="/seguranca">Seus dados e segurança</a>
         {{if $.IsAdmin}}<a role="menuitem" class="menu-row" href="/admin">Admin{{with $.PendingUsers}} <span class="badge">{{.}}</span>{{end}}</a>{{end}}
         <hr>

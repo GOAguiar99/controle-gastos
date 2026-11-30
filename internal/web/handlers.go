@@ -99,6 +99,11 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_, hasData, _ := svcOf(r).Store().FirstTxDate()
+	budget, err := svcOf(r).Budget(sel)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	today, cur := o.Today, finance.MonthOf(o.Today)
 	selSum, lim, flow, flowRows := o.Summary, o.Limits, o.Flow, o.FlowRows
 	var pastRows, nextRows []finance.FlowMonth
@@ -160,7 +165,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 	pastTot, nextTot := sumRows(rows, true), sumRows(rows, false)
 
 	s.render(w, r, "dashboard", page{
-		"Title": "Dashboard", "Month": sel, "Prev": sel.Add(-1), "Next": sel.Add(1), "Current": cur, "Welcome": !hasData,
+		"Title": "Início", "Month": sel, "Prev": sel.Add(-1), "Next": sel.Add(1), "Current": cur, "Welcome": !hasData, "Budget": budget,
 		"Today": today, "Sum": selSum, "Limits": lim, "Snap": o.Snapshot, "Flow": flow, "Cash": o.Cash,
 		"FlowRows": rows, "PastTot": pastTot, "NextTot": nextTot,
 		"PastN": len(pastRows), "NextN": len(nextRows),

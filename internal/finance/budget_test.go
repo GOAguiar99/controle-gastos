@@ -43,6 +43,9 @@ func TestComputeBudget(t *testing.T) {
 			ws:      "2026-11-30", we: "2026-11-30",
 			limit: 0, spent: 800000, left: target - 800000, projected: 800000},
 	}
+	if b := ComputeBudget(nil, target, day("2026-11-30"), 0); b.Closed {
+		t.Error("the last day of the current month is not closed: the week still shows")
+	}
 	for _, c := range cases {
 		b := ComputeBudget(c.entries, target, day(c.today), 0)
 		if !b.WeekStart.Equal(day(c.ws)) || !b.WeekEnd.Equal(day(c.we)) {
