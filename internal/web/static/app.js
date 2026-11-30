@@ -98,3 +98,27 @@ document.addEventListener('keydown', function (e) {
     d.querySelector('summary').focus();
   });
 });
+
+// Pop-ups for rare actions: [data-dialog-open="id"] opens <dialog id>; without
+// JS the link (if any) goes to the full page instead.
+document.addEventListener('click', function (e) {
+  var opener = e.target.closest && e.target.closest('[data-dialog-open]');
+  if (opener) {
+    var d = document.getElementById(opener.getAttribute('data-dialog-open'));
+    if (d && d.showModal) {
+      e.preventDefault();
+      d.showModal();
+      var first = d.querySelector('input:not([type=hidden])');
+      if (first) first.focus();
+    }
+    return;
+  }
+  var closer = e.target.closest && e.target.closest('[data-dialog-close]');
+  if (closer) {
+    var dlg = closer.closest('dialog');
+    if (dlg) dlg.close();
+    return;
+  }
+  // a click on the backdrop closes the dialog
+  if (e.target.tagName === 'DIALOG' && e.target.open) e.target.close();
+});

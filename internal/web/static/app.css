@@ -1007,3 +1007,36 @@ details.new-entry:not([open]) > summary h2::before { content: "+ "; }
 .trust-ack { display: flex; gap: 16px; align-items: center; justify-content: space-between; flex-wrap: wrap; border-left: 4px solid var(--accent); }
 .trust-ack p { margin: 0; flex: 1 1 320px; }
 .trust-meta { text-align: center; font-size: .85rem; }
+
+/* ---------- Início: orçamento em destaque ---------- */
+.budget-hero { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-bottom: 16px; }
+.budget-hero .card { display: flex; flex-direction: column; gap: 6px; margin: 0; }
+.budget-big { font-size: 2.1rem; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; }
+.budget-hero .over { border-color: var(--warn, #c62828); }
+.budget-empty { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.kpis.kpis-3 { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.kpi-label .link.small, .link.small { font-size: .8rem; padding: 0; margin-left: 6px; background: none; border: 0; color: var(--accent); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+
+/* blocos recolhidos */
+details.more-details > summary { cursor: pointer; font-weight: 600; list-style: none; display: flex; gap: 8px; align-items: baseline; }
+details.more-details > summary::-webkit-details-marker { display: none; }
+details.more-details > summary::before { content: "▸"; color: var(--muted); }
+details.more-details[open] > summary::before { content: "▾"; }
+details.more-details[open] > summary { margin-bottom: 12px; }
+
+/* menu "Mais" na barra */
+.topbar nav { overflow: visible; align-items: center; } /* 4 items now; the "Mais" menu must not be clipped */
+.nav-more { position: relative; }
+.nav-more > summary { list-style: none; cursor: pointer; color: #c9d6e2; padding: 8px 12px; border-radius: 8px; white-space: nowrap; font-size: .92rem; display: flex; align-items: center; gap: 4px; }
+.nav-more > summary::-webkit-details-marker { display: none; }
+.nav-more > summary:hover { color: #fff; background: rgba(255, 255, 255, .08); }
+.nav-more > summary.on, .nav-more[open] > summary { color: #fff; background: rgba(255, 255, 255, .14); }
+.nav-more .chev { font-size: .7rem; opacity: .8; }
+.nav-more .menu-panel { left: 0; right: auto; min-width: 180px; }
+.topbar nav .nav-more .menu-panel a { display: block; color: var(--text); padding: 8px 10px; }
+.topbar nav .nav-more .menu-panel a:hover { background: var(--soft); color: var(--text); }
+
+/* pop-ups */
+dialog.dlg { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: inherit; padding: 20px; width: min(420px, calc(100vw - 32px)); box-shadow: var(--shadow); }
+dialog.dlg::backdrop { background: rgba(0, 0, 0, .35); }
+dialog.dlg h2 { margin: 0 0 8px; font-size: 1.1rem; }

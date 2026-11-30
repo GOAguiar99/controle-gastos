@@ -81,8 +81,8 @@ func ComputeBudget(entries []Entry, target int64, today time.Time, baseline int6
 	days := int64(last.Day())
 	elapsed := int64(today.Day())
 	switch {
-	case elapsed >= days:
-		b.Projected, b.Closed = b.Spent, true
+	case elapsed >= days: // the last day: the month is what was spent
+		b.Projected = b.Spent
 	case elapsed >= minPaceDays || baseline <= 0:
 		b.Projected = b.Spent * days / elapsed
 	default:
@@ -97,6 +97,7 @@ func ComputeBudget(entries []Entry, target int64, today time.Time, baseline int6
 // over the whole month, no week.
 func PastBudget(entries []Entry, target int64, m Month) Budget {
 	b := ComputeBudget(entries, target, m.Last(), 0)
+	b.Closed = true
 	b.WeekStart, b.WeekEnd, b.WeekLimit, b.WeekSpent, b.WeekRemaining = time.Time{}, time.Time{}, 0, 0, 0
 	return b
 }

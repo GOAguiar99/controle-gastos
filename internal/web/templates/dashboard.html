@@ -1,8 +1,8 @@
 {{define "content"}}
 <div class="page-head">
   <div>
-    <h1>Dashboard</h1>
-    <p class="muted">Receitas × gastos mês a mês · {{.Month.LongLabel}}</p>
+    <h1>Início</h1>
+    <p class="muted">{{.Month.LongLabel}}</p>
   </div>
   <form class="month-nav" method="get" action="/">
     <a class="btn ghost" href="/?mes={{.Prev}}" aria-label="Mês anterior">‹</a>
@@ -22,60 +22,104 @@
 </section>
 {{end}}
 
-<section class="kpis">
+{{with .Budget}}{{if .Set}}
+<section class="budget-hero">
+  {{if not .Closed}}
+  <article class="card budget-week{{if neg .WeekRemaining}} over{{end}}">
+    <span class="kpi-label">Esta semana <small class="muted">{{dm .WeekStart}}–{{dm .WeekEnd}}</small></span>
+    <strong class="budget-big {{if neg .WeekRemaining}}negc{{end}}">{{brl .WeekRemaining}}</strong>
+    <span class="kpi-sub">{{if neg .WeekRemaining}}acima do limite{{else}}resta{{end}} · gasto {{brl .WeekSpent}} de {{brl .WeekLimit}}</span>
+    <div class="meter{{if gt .WeekSpent .WeekLimit}} over{{end}}"><span style="width: {{barPct .WeekSpent .WeekLimit}}%"></span></div>
+  </article>
+  {{end}}
+  <article class="card budget-month{{if .Over}} over{{end}}">
+    <span class="kpi-label">{{if .Closed}}{{.Month.Label}}{{else}}Mês{{end}} <button type="button" class="link small" data-dialog-open="dlg-meta" title="Mudar a meta">meta {{brl .Target}}</button></span>
+    <strong class="budget-big {{if neg .Remaining}}negc{{end}}">{{brl .Remaining}}</strong>
+    <span class="kpi-sub">{{if neg .Remaining}}acima da meta{{else}}resta{{end}} · gasto {{brl .Spent}}</span>
+    <div class="meter{{if gt .Spent .Target}} over{{end}}"><span style="width: {{barPct .Spent .Target}}%"></span></div>
+    {{if not .Closed}}<span class="kpi-sub{{if .Over}} warn-text{{end}}">Projeção {{brl .Projected}}{{if .Over}} · passa da meta{{end}}</span>{{end}}
+  </article>
+</section>
+{{else}}
+<section class="card budget-empty">
+  <span>Defina uma meta mensal para ver quanto ainda dá para gastar na semana.</span>
+  <a class="btn small primary" href="/perfil/preferencias#orcamento" data-dialog-open="dlg-meta">Definir meta</a>
+</section>
+{{end}}{{end}}
+
+<section class="kpis kpis-3">
   <article class="kpi">
-    <span class="kpi-label">Receitas do mês</span>
+    <span class="kpi-label">Receitas</span>
     <strong class="kpi-value pos">{{brl .Sum.Income}}</strong>
   </article>
   <article class="kpi">
-    <span class="kpi-label">Gastos totais do mês</span>
+    <span class="kpi-label">Gastos</span>
     <strong class="kpi-value negc">{{brl .Sum.Expense}}</strong>
-    <span class="kpi-sub">Cartão {{brl .Sum.Card}} · Fixos {{brl .Sum.Fixed}} · Outros {{brl .Sum.Other}}</span>
-  </article>
-  <article class="kpi">
-    <span class="kpi-label">Sobra do mês</span>
-    <strong class="kpi-value {{if neg .Sum.Balance}}negc{{else}}accent{{end}}">{{brl .Sum.Balance}}</strong>
-    <span class="kpi-sub">{{if .Sum.Income}}Poupança {{pct .Sum.SavingsPct}}{{end}}
-      {{with .Sum.Status}}<span class="pill {{if $.Sum.StatusOK}}ok{{else}}warn{{end}}">{{if not $.Sum.StatusOK}}⚠ {{end}}{{.}}</span>{{end}}</span>
-  </article>
-  <article class="kpi">
-    <span class="kpi-label">Cartão do mês</span>
-    <strong class="kpi-value">{{brl .Sum.Card}}</strong>
-    <div class="meter {{if gt .Sum.Card .Limits.CardLimit}}over{{end}}"><span style="width: {{.CardPct}}%"></span></div>
-    <span class="kpi-sub">{{pct .CardRatio}} do limite de {{brl .Limits.CardLimit}}</span>
+    <span class="kpi-sub">Sobra <span class="{{if neg .Sum.Balance}}negc{{end}}">{{brl .Sum.Balance}}</span></span>
   </article>
   <article class="kpi cash">
-    <span class="kpi-label">Caixa hoje · {{dmy .Today}}</span>
+    <span class="kpi-label">Caixa hoje <button type="button" class="link small" data-dialog-open="dlg-caixa">atualizar</button></span>
     <strong class="kpi-value {{if neg .Flow.Current}}negc{{end}}">{{brl .Flow.Current}}</strong>
-    {{if .Snap.Set}}
-      <span class="kpi-sub">Informado {{brl .Snap.Amount}} em {{dmy .Snap.Date}}{{if ne (iso .Snap.Date) (iso .Today)}} + lançamentos{{if .Cash.Annual}} e rendimento{{end}} desde então{{end}}</span>
-      {{if .Cash.Annual}}<span class="kpi-sub">Rende ~{{brl .Cash.Monthly}}/mês bruto · {{pctNum .Cash.PctOfCDI}}% do CDI ({{pct2 .Cash.CDI}}% a.a. em {{dm .Cash.CDIAsOf}})</span>{{end}}
-    {{else}}
-      <span class="kpi-sub warn-text">Informe o saldo atual para projetar o fluxo de caixa.</span>
-    {{end}}
-    <details class="cash-form" {{if not .Snap.Set}}open{{end}}>
-      <summary>Atualizar caixa</summary>
-      <form method="post" action="/caixa" class="inline-form{{if .Cash.Accounts}} cash-accounts{{end}}">
-        {{if .Cash.Accounts}}
-        {{range .Cash.Accounts}}<label>{{.Name}} <small class="muted">{{pctNum .CDIPct}}% CDI</small><input name="acct_{{.ID}}" value="{{money .Balance}}" inputmode="decimal" placeholder="0,00" data-money></label>{{end}}
-        {{else}}
-        <label>Saldo<input name="amount" inputmode="decimal" placeholder="0,00" required data-money></label>
-        {{end}}
-        <label>Em<input type="date" name="date" value="{{iso .Today}}"></label>
-        <button class="btn">Salvar</button>
-      </form>
-      <p class="hint">Lançamentos com data até o dia informado já estão no saldo. {{if .Cash.Accounts}}O caixa é a soma das contas.{{else}}Para o caixa render na projeção, cadastre as contas e o % do CDI em <a class="link" href="/perfil/preferencias#contas">Preferências</a>.{{end}}</p>
-    </details>
+    {{if .Snap.Set}}<span class="kpi-sub">Informado {{brl .Snap.Amount}} em {{dm .Snap.Date}}</span>
+    {{else}}<span class="kpi-sub warn-text">Informe o saldo atual</span>{{end}}
   </article>
 </section>
 
+<dialog id="dlg-caixa" class="dlg" aria-labelledby="dlg-caixa-t">
+  <form method="post" action="/caixa" class="form{{if .Cash.Accounts}} cash-accounts{{end}}">
+    <h2 id="dlg-caixa-t">Caixa</h2>
+    {{if .Cash.Accounts}}
+    {{range .Cash.Accounts}}<label>{{.Name}} <small class="muted">{{pctNum .CDIPct}}% CDI</small><input name="acct_{{.ID}}" value="{{money .Balance}}" inputmode="decimal" placeholder="0,00" data-money></label>{{end}}
+    {{else}}
+    <label>Saldo<input name="amount" inputmode="decimal" placeholder="0,00" required data-money></label>
+    {{end}}
+    <label>Em<input type="date" name="date" value="{{iso .Today}}"></label>
+    <div class="card-actions"><button class="btn primary">Salvar</button><button type="button" class="btn ghost" data-dialog-close>Cancelar</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-meta" class="dlg" aria-labelledby="dlg-meta-t">
+  <form method="post" action="/config/orcamento" class="form">
+    <h2 id="dlg-meta-t">Meta do mês</h2>
+    <input type="hidden" name="back" value="/">
+    <label>Gasto do dia a dia (R$)<input name="budget" value="{{with .Budget}}{{if .Set}}{{money .Target}}{{end}}{{end}}" inputmode="decimal" placeholder="7.000,00" data-money></label>
+    <p class="hint">Sem contas fixas, dívidas e Reforma. Vazio desliga.</p>
+    <div class="card-actions"><button class="btn primary">Salvar</button><button type="button" class="btn ghost" data-dialog-close>Cancelar</button></div>
+  </form>
+</dialog>
+
+<details class="card more-details" id="mais-numeros">
+  <summary>Mais números <small class="muted">cartão, limite e rendimento</small></summary>
+  <section class="kpis">
+    <article class="kpi">
+      <span class="kpi-label">Gastos do mês</span>
+      <strong class="kpi-value negc">{{brl .Sum.Expense}}</strong>
+      <span class="kpi-sub">Cartão {{brl .Sum.Card}} · Fixos {{brl .Sum.Fixed}} · Outros {{brl .Sum.Other}}</span>
+    </article>
+    <article class="kpi">
+      <span class="kpi-label">Sobra do mês</span>
+      <strong class="kpi-value {{if neg .Sum.Balance}}negc{{else}}accent{{end}}">{{brl .Sum.Balance}}</strong>
+      <span class="kpi-sub">{{if .Sum.Income}}Poupança {{pct .Sum.SavingsPct}}{{end}}
+        {{with .Sum.Status}}<span class="pill {{if $.Sum.StatusOK}}ok{{else}}warn{{end}}">{{if not $.Sum.StatusOK}}⚠ {{end}}{{.}}</span>{{end}}</span>
+    </article>
+    <article class="kpi">
+      <span class="kpi-label">Cartão do mês</span>
+      <strong class="kpi-value">{{brl .Sum.Card}}</strong>
+      <div class="meter {{if gt .Sum.Card .Limits.CardLimit}}over{{end}}"><span style="width: {{.CardPct}}%"></span></div>
+      <span class="kpi-sub">{{pct .CardRatio}} do limite de {{brl .Limits.CardLimit}}</span>
+    </article>
+    {{if .Cash.Annual}}<article class="kpi">
+      <span class="kpi-label">Rendimento do caixa</span>
+      <strong class="kpi-value">~{{brl .Cash.Monthly}}/mês</strong>
+      <span class="kpi-sub">{{pctNum .Cash.PctOfCDI}}% do CDI ({{pct2 .Cash.CDI}}% a.a. em {{dm .Cash.CDIAsOf}})</span>
+    </article>{{end}}
+  </section>
+</details>
+
 {{if .ProjectedCount}}<p class="hint center">Este mês inclui {{.ProjectedCount}} lançamento(s) previsto(s) de recorrências ainda não confirmados.</p>{{end}}
 
-<section class="card" id="fluxo">
-  <div class="card-head">
-    <h2>Fluxo de caixa</h2>
-    <span class="muted">{{.PastN}} meses de histórico + próximos {{.NextN}} a partir do caixa de hoje</span>
-  </div>
+<details class="card more-details" id="fluxo">
+  <summary>Fluxo de caixa <small class="muted">{{.PastN}} meses de histórico + próximos {{.NextN}}</small></summary>
   <div class="flow-filters" data-flow-filters>
     <div class="seg" role="group" aria-label="Período">
       <button type="button" data-period="all" class="on">Tudo</button>
@@ -149,11 +193,11 @@
       </tfoot>
     </table>
   </div>
-</section>
+</details>
 
 <section>
   <article class="card">
-    <div class="card-head"><h2>Gastos de {{.Month.Label}} por categoria</h2><a class="link" href="/gastos?mes={{.Month}}">ver gastos →</a></div>
+    <div class="card-head"><h2>Por categoria</h2><a class="link" href="/gastos?mes={{.Month}}">ver gastos →</a></div>
     {{if .ExpCats}}
     <ul class="bars">
       {{$max := (index .ExpCats 0).Total}}
