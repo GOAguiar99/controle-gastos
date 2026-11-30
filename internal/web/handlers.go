@@ -467,7 +467,8 @@ func (s *Server) createTx(w http.ResponseWriter, r *http.Request) {
 		badRequest(w, err.Error())
 		return
 	}
-	dest := kindPath(kind) + "?mes=" + finance.MonthOf(in.Date).String()
+	// from the "+" pop-up on another page, stay on that page
+	dest := localBack(r.FormValue("back"), kindPath(kind)+"?mes="+finance.MonthOf(in.Date).String())
 	if r.FormValue("repeat") == "on" {
 		sched, err := recurrenceFromForm(r)
 		if err != nil {
@@ -478,14 +479,14 @@ func (s *Server) createTx(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, err)
 			return
 		}
-		http.Redirect(w, r, dest+"&msg="+url.QueryEscape("Recorrência criada — já aparece nos meses seguintes"), http.StatusSeeOther)
+		http.Redirect(w, r, withMsg(dest, "Recorrência criada — já aparece nos meses seguintes"), http.StatusSeeOther)
 		return
 	}
 	if _, err := svcOf(r).AddTx(in); err != nil {
 		s.fail(w, err)
 		return
 	}
-	http.Redirect(w, r, dest+"&msg="+url.QueryEscape("Lançamento salvo"), http.StatusSeeOther)
+	http.Redirect(w, r, withMsg(dest, "Lançamento salvo"), http.StatusSeeOther)
 }
 
 func (s *Server) editTxPage(w http.ResponseWriter, r *http.Request) {
@@ -1209,6 +1210,18 @@ func activeCards(r *http.Request) []finance.CreditCard {
 		}
 	}
 	return out
+}
+
+// withMsg sets the flash message (msg=) on a local URL.
+func withMsg(dest, msg string) string {
+	u, err := url.Parse(dest)
+	if err != nil {
+		return dest
+	}
+	q := u.Query()
+	q.Set("msg", msg)
+	u.RawQuery = q.Encode()
+	return u.String()
 }
 
 // localBack is to when it is a path on this site, otherwise fallback.

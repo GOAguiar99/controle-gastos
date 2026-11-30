@@ -80,10 +80,44 @@
   });
 })();
 
-// On narrow screens, forms marked data-collapse-mobile start collapsed.
-if (window.matchMedia && window.matchMedia('(max-width: 860px)').matches) {
-  document.querySelectorAll('details[data-collapse-mobile]').forEach(function (d) { d.open = false; });
-}
+// The header's "+" pop-up: one form for a gasto or a receita. Fields marked
+// data-kind-only show (and are sent) only for that kind. An opener can preset
+// the kind (data-kind) and the repeat box (data-repeat).
+(function () {
+  var box = document.getElementById('quick-add');
+  var form = box && box.querySelector('[data-quick-form]');
+  if (!form) return;
+  function sync() {
+    var k = form.elements['kind'].value;
+    form.querySelectorAll('[data-kind-only]').forEach(function (el) {
+      var on = el.getAttribute('data-kind-only') === k;
+      el.hidden = !on;
+      el.querySelectorAll('select, input').forEach(function (f) { f.disabled = !on; });
+    });
+    // re-apply the credit-only card fields
+    var pay = form.elements['payment_method'];
+    if (pay && k === 'expense') pay.dispatchEvent(new Event('change'));
+  }
+  form.addEventListener('change', function (e) { if (e.target.name === 'kind') sync(); });
+  sync();
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[popovertarget="quick-add"]');
+    if (!b || b.getAttribute('popovertargetaction') === 'hide') return;
+    var k = b.getAttribute('data-kind');
+    if (k) {
+      form.querySelectorAll('input[name=kind]').forEach(function (r) { r.checked = r.value === k; });
+      sync();
+    }
+    form.elements['repeat'].checked = b.hasAttribute('data-repeat');
+    if (b.hasAttribute('data-repeat')) form.querySelector('details.more-opts').open = true;
+    // the list pages follow the saved month; elsewhere, come back here
+    form.querySelector('[data-quick-back]').value =
+      /^\/(gastos|receitas)$/.test(location.pathname) ? '' : location.pathname + location.search;
+  });
+  box.addEventListener('toggle', function (e) {
+    if (e.newState === 'open') form.elements['amount'].focus();
+  });
+})();
 
 // Menus built on <details data-menu>: close on a click outside or on Esc.
 document.addEventListener('click', function (e) {

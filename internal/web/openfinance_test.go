@@ -163,11 +163,18 @@ func TestHomeBudgetAndNav(t *testing.T) {
 	if !strings.Contains(home, `<dialog id="dlg-caixa"`) || !strings.Contains(home, `data-dialog-open="dlg-caixa"`) {
 		t.Fatal("cash dialog missing")
 	}
-	// short nav: Início, Gastos, Receitas and the rest under Mais
-	for _, want := range []string{">Início<", `class="nav-more"`, `href="/recorrentes"`, `href="/dividas"`} {
+	// short nav: Início, Gastos, Receitas, Dívidas and the "+" pop-up
+	for _, want := range []string{">Início<", `href="/gastos"`, `href="/receitas"`, `href="/dividas"`, `popovertarget="quick-add"`, `id="quick-add"`} {
 		if !strings.Contains(home, want) {
 			t.Errorf("nav: missing %s", want)
 		}
+	}
+	// recurrences live inside Gastos and Receitas
+	if g := string(mustGet(t, client, ts.URL+"/gastos")); !strings.Contains(g, `href="/recorrentes?tipo=expense"`) {
+		t.Error("Gastos has no Recorrentes tab")
+	}
+	if g := string(mustGet(t, client, ts.URL+"/receitas")); !strings.Contains(g, `href="/recorrentes?tipo=income"`) {
+		t.Error("Receitas has no Recorrentes tab")
 	}
 	// the dialog's form saves the target and comes back home
 	res, _ := client.PostForm(ts.URL+"/config/orcamento", url.Values{"budget": {"7000"}, "back": {"/"}})

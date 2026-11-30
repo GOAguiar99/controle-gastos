@@ -259,6 +259,8 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, dat
 		data["User"] = a.User
 		data["PendingRecs"] = svc.Store().PendingRecurrences()
 		data["CardsOn"] = svc.CardsEnabled()
+		data["Section"] = sectionOf(name, data["IsIncome"] == true)
+		data["Quick"] = s.quickAdd(r, data)
 		data["Shared"] = s.app.IsShared(r.Context(), a)
 		if app.IsAdmin(a) {
 			data["IsAdmin"] = true
@@ -286,6 +288,52 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, dat
 	if err := t.Execute(w, data); err != nil {
 		log.Printf("render %s: %v", name, err)
 	}
+}
+
+// sectionOf is the header tab a page belongs to: recurrences and cards live
+// inside Gastos (or Receitas), debts keep their own tab.
+func sectionOf(name string, income bool) string {
+	switch name {
+	case "dashboard":
+		return "inicio"
+	case "debts":
+		return "dividas"
+	case "list", "recurrences", "edit_tx":
+		if income {
+			return "receitas"
+		}
+		return "gastos"
+	case "cards", "statement":
+		return "gastos"
+	}
+	return ""
+}
+
+// quickAdd feeds the header's "+" pop-up, which adds a gasto or a receita
+// from any page.
+type quickAddData struct {
+	Kind             string
+	Date             time.Time
+	ExpCats, IncCats []db.Category
+	Cards            []finance.CreditCard
+	Debts            []db.Debt
+	NewRec           finance.Recurrence
+}
+
+func (s *Server) quickAdd(r *http.Request, data page) quickAddData {
+	st := svcOf(r).Store()
+	q := quickAddData{Kind: string(finance.Expense), Date: s.today(), Cards: activeCards(r),
+		NewRec: finance.Recurrence{Interval: 1, EndMode: finance.EndNever}}
+	if data["Section"] == "receitas" {
+		q.Kind = string(finance.Income)
+	}
+	if d, ok := data["DefaultDate"].(time.Time); ok {
+		q.Date = d
+	}
+	q.ExpCats, _ = st.Categories(finance.Expense)
+	q.IncCats, _ = st.Categories(finance.Income)
+	q.Debts, _ = st.Debts(s.today())
+	return q
 }
 
 // fail answers 400 with the message for invalid input, 500 otherwise.

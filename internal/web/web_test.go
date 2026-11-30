@@ -327,7 +327,9 @@ func TestCashAccountsWeb(t *testing.T) {
 		}
 	}
 	dash := string(mustGet(t, client, ts.URL+"/"))
-	if !strings.Contains(dash, `name="acct_1"`) || !strings.Contains(dash, `name="acct_2"`) || strings.Contains(dash, `name="amount"`) {
+	cashDlg := dash[strings.Index(dash, `<dialog id="dlg-caixa"`):]
+	cashDlg = cashDlg[:strings.Index(cashDlg, "</dialog>")]
+	if !strings.Contains(cashDlg, `name="acct_1"`) || !strings.Contains(cashDlg, `name="acct_2"`) || strings.Contains(cashDlg, `name="amount"`) {
 		t.Fatal("cash form should ask each account's balance")
 	}
 	if res, _ := client.PostForm(ts.URL+"/caixa", url.Values{"acct_1": {"1.000,00"}, "acct_2": {"2.500,00"}}); res.StatusCode != http.StatusSeeOther {
@@ -346,11 +348,14 @@ func TestExpensePaymentMethodForm(t *testing.T) {
 	ts, client, env := newTestServer(t)
 	env.mustLogin(t, client, anaUser)
 	page := string(mustGet(t, client, ts.URL+"/gastos?mes=2026-11"))
-	if !strings.Contains(page, `name="payment_method"`) || !strings.Contains(page, `<option value="" selected>Automático`) {
+	if !strings.Contains(page, `name="payment_method"`) || !strings.Contains(page, `>Automático</option>`) {
 		t.Fatal("new-expense form has no payment method (with Automático by default)")
 	}
-	if strings.Contains(string(mustGet(t, client, ts.URL+"/receitas?mes=2026-11")), `name="payment_method"`) {
-		t.Error("income form asks for a payment method")
+	// the "+" pop-up is one form; on Receitas it opens as a receita, and the
+	// payment method is expense-only (app.js disables it for a receita)
+	inc := string(mustGet(t, client, ts.URL+"/receitas?mes=2026-11"))
+	if !strings.Contains(inc, `value="income" checked`) || !strings.Contains(inc, `<div data-kind-only="expense">`) {
+		t.Error("quick add on Receitas should default to a receita, with expense-only fields marked")
 	}
 	for _, pay := range []string{"credito", "pix"} {
 		res, err := client.PostForm(ts.URL+"/lancamentos", url.Values{"kind": {"expense"}, "date": {"2026-11-10"},

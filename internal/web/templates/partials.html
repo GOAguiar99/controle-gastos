@@ -39,7 +39,7 @@
 {{define "payment-select"}}
 <label>Forma de pagamento
   <select name="payment_method">
-    {{if not .}}<option value="" selected>Automático (a última usada na categoria)</option>{{end}}
+    {{if not .}}<option value="" selected title="A última usada na categoria">Automático</option>{{end}}
     {{$cur := .}}{{range payMethods}}<option value="{{.}}" {{if eq . $cur}}selected{{end}}>{{.Label}}</option>{{end}}
   </select>
 </label>
@@ -68,11 +68,68 @@
 {{define "tabs-tour"}}
   <dl class="guide-tabs">
     <dt>Dashboard</dt><dd>O mês em números: receitas, gastos (cartão, fixos e outros), sobra, uso do limite do cartão, caixa hoje e o fluxo de caixa dos próximos 12 meses.</dd>
-    <dt>Receitas</dt><dd>O que entrou no mês, por fonte. Na aba <i>Análise</i>, a composição e o histórico por ano.</dd>
-    <dt>Gastos</dt><dd>Os lançamentos do mês e o formulário para lançar à mão. Cada gasto tem a forma de pagamento (crédito, débito, Pix…): pago no crédito conta como cartão, recorrência como fixo. Na aba <i>Análise</i>: cartão × fixos × outros, a divisão por forma de pagamento, gasto por categoria e o histórico por ano. Gastou em dólar ou euro? Escolha a moeda no formulário: o valor é convertido para reais pela PTAX do Banco Central do dia (ou informe a cotação) e a lista mostra também o valor original.</dd>
-    <dt>Recorrentes</dt><dd>Contas e receitas que se repetem (mensal, bimestral, anual…), com fim ou sem fim. Mudou o valor? Altere aqui e todos os meses futuros mudam.</dd>
+    <dt>+ (no topo)</dt><dd>Lança um gasto ou uma receita de qualquer página. Em <i>Mais opções</i>: nova categoria, outra moeda, abater dívida ou repetir todo mês.</dd>
+    <dt>Receitas</dt><dd>O que entrou no mês, por fonte. Na aba <i>Análise</i>, a composição e o histórico por ano; em <i>Recorrentes</i>, as receitas fixas.</dd>
+    <dt>Gastos</dt><dd>Os lançamentos do mês, com as abas <i>Análise</i>, <i>Recorrentes</i> e <i>Cartões</i>. Cada gasto tem a forma de pagamento (crédito, débito, Pix…): pago no crédito conta como cartão, recorrência como fixo. Na aba <i>Análise</i>: cartão × fixos × outros, a divisão por forma de pagamento, gasto por categoria e o histórico por ano. Gastou em dólar ou euro? Escolha a moeda no formulário: o valor é convertido para reais pela PTAX do Banco Central do dia (ou informe a cotação) e a lista mostra também o valor original.</dd>
+    <dt>Recorrentes</dt><dd>Dentro de Gastos e de Receitas: contas e receitas que se repetem (mensal, bimestral, anual…), com fim ou sem fim. Mudou o valor? Altere aqui e todos os meses futuros mudam.</dd>
     <dt>Dívidas</dt><dd>Empréstimos e financiamentos (inclusive SAC e Price, com juros), com o saldo devedor e quanto já foi pago.</dd>
-    <dt>Cartões</dt><dd>Cadastre cada cartão com o dia de fechamento e de vencimento: a compra no crédito cai na fatura certa e sai do caixa no vencimento. Em cada fatura dá para informar só o valor cheio, lançar ou importar item a item (com parcelas "3/10" criando as próximas), ou misturar os dois: o que não estiver detalhado entra como "Fatura cartão (não detalhado)", sem contar duas vezes.</dd>
+    <dt>Cartões</dt><dd>Dentro de Gastos. Cadastre cada cartão com o dia de fechamento e de vencimento: a compra no crédito cai na fatura certa e sai do caixa no vencimento. Em cada fatura dá para informar só o valor cheio, lançar ou importar item a item (com parcelas "3/10" criando as próximas), ou misturar os dois: o que não estiver detalhado entra como "Fatura cartão (não detalhado)", sem contar duas vezes.</dd>
     <dt>Perfil</dt><dd>No seu nome, no canto direito. <i>Conta</i>: exportar ou excluir seus dados e sair. <i>Preferências</i>: limite do cartão, meta de sobra, categorias e a moeda em que os valores aparecem. <i>Agentes de IA</i>: links do conector. <i>Compartilhar</i>: convidar alguém para usar a mesma carteira.</dd>
   </dl>
+{{end}}
+
+{{/* section-tabs: the views inside Gastos or Receitas. Recurrences and cards
+     live here; debts keep their own header tab. */}}
+{{define "section-tabs"}}
+{{$p := "/gastos"}}{{$k := "expense"}}{{if eq .Section "receitas"}}{{$p = "/receitas"}}{{$k = "income"}}{{end}}
+<nav class="tabs view-tabs" aria-label="{{if eq $k "income"}}Receitas{{else}}Gastos{{end}}">
+  <a href="{{$p}}{{with .Month}}?mes={{.}}{{end}}" {{if and (eq .Nav "list") (not .Analysis)}}class="on" aria-current="page"{{end}}>Lançamentos</a>
+  <a href="{{$p}}?ver=analise{{with .Month}}&mes={{.}}{{end}}" {{if and (eq .Nav "list") .Analysis}}class="on" aria-current="page"{{end}}>Análise</a>
+  <a href="/recorrentes?tipo={{$k}}" {{if eq .Nav "recurrences"}}class="on" aria-current="page"{{end}}>Recorrentes{{if eq $k "expense"}}{{with .PendingRecs}} <span class="badge">{{.}}</span>{{end}}{{end}}</a>
+  {{if and .CardsOn (eq $k "expense")}}<a href="/cartoes" {{if or (eq .Nav "cards") (eq .Nav "statement")}}class="on" aria-current="page"{{end}}>Cartões</a>{{end}}
+</nav>
+{{end}}
+
+{{/* quick-add: the header's "+" pop-up. One form for a gasto or a receita;
+     app.js swaps the fields by kind. Expects quickAddData. */}}
+{{define "quick-add"}}
+<div id="quick-add" class="dlg quick-add" popover aria-label="Adicionar">
+  <form method="post" action="/lancamentos" class="form" data-quick-form>
+    <input type="hidden" name="back" data-quick-back>
+    <div class="seg kind-seg" role="radiogroup" aria-label="Tipo">
+      <label><input type="radio" name="kind" value="expense" {{if ne .Kind "income"}}checked{{end}}><span>Gasto</span></label>
+      <label><input type="radio" name="kind" value="income" {{if eq .Kind "income"}}checked{{end}}><span>Receita</span></label>
+    </div>
+    <div class="row">
+      <label>Valor<input name="amount" inputmode="decimal" placeholder="0,00" required data-money></label>
+      <label>Data<input type="date" name="date" value="{{iso .Date}}" required></label>
+    </div>
+    <label data-kind-only="expense">Categoria
+      <select name="category_id">{{range .ExpCats}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select>
+    </label>
+    <label data-kind-only="income" hidden>Fonte
+      <select name="category_id" disabled>{{range .IncCats}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select>
+    </label>
+    <label>Descrição<input name="description" placeholder="opcional"></label>
+    <div data-kind-only="expense">
+      {{template "payment-select" ""}}
+      {{template "card-fields" (dict "Cards" .Cards "Cur" 0 "New" true)}}
+    </div>
+    <details class="more-opts">
+      <summary>Mais opções</summary>
+      <label>Nova categoria<input name="new_category" placeholder="em vez de escolher acima"></label>
+      {{template "currency-fields" (dict "Cur" "" "Rate" 0.0)}}
+      {{if .Debts}}
+      <label data-kind-only="expense">Abate dívida
+        <select name="debt_id"><option value="0">—</option>{{range .Debts}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select>
+      </label>
+      {{end}}
+      <div class="repeat">
+        <label class="check"><input type="checkbox" name="repeat"> Repetir (vira recorrente)</label>
+        <div class="repeat-fields">{{template "recurrence-fields" .NewRec}}</div>
+      </div>
+    </details>
+    <div class="card-actions"><button class="btn primary">Salvar</button><button type="button" class="btn ghost" popovertarget="quick-add" popovertargetaction="hide">Cancelar</button></div>
+  </form>
+</div>
 {{end}}

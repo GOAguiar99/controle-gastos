@@ -7,10 +7,10 @@
   </div>
   <div class="month-nav">
     <a class="btn ghost" href="/cartoes/{{$v.Card.ID}}/fatura?mes={{.Prev}}" aria-label="Fatura anterior">‹</a>
-    <a class="btn ghost" href="/cartoes">Cartões</a>
     <a class="btn ghost" href="/cartoes/{{$v.Card.ID}}/fatura?mes={{.Next}}" aria-label="Próxima fatura">›</a>
   </div>
 </div>
+{{template "section-tabs" .}}
 
 <section class="kpis three">
   <article class="kpi"><span class="kpi-label">Total da fatura</span><strong class="kpi-value negc">{{brl $v.Total}}</strong>

@@ -12,10 +12,7 @@
   </form>
 </div>
 
-<nav class="tabs view-tabs" aria-label="Visão">
-  <a href="{{.Path}}?mes={{.Month}}" {{if not .Analysis}}class="on" aria-current="page"{{end}}>Lançamentos</a>
-  <a href="{{.Path}}?mes={{.Month}}&ver=analise" {{if .Analysis}}class="on" aria-current="page"{{end}}>Análise</a>
-</nav>
+{{template "section-tabs" .}}
 
 <section class="kpis three">
   <article class="kpi">
@@ -95,7 +92,7 @@
 </section>
 {{end}}
 {{else}}
-<section class="two-col wide-left entries-layout">
+<section class="entries-layout">
   <article class="card">
     <div class="card-head"><h2>Lançamentos</h2></div>
     {{if .Entries}}
@@ -153,7 +150,7 @@
       {{end}}{{end}}
       {{end}}
     </ul>
-    {{else}}<p class="empty">Nada lançado em {{.Month.Label}}.</p>{{end}}
+    {{else}}<p class="empty">Nada lançado em {{.Month.Label}}. <button type="button" class="link" popovertarget="quick-add">Adicionar</button></p>{{end}}
 
     {{if .Skipped}}
     <details class="skipped">
@@ -178,38 +175,6 @@
     {{end}}
   </article>
 
-  <div class="stack">
-    <details class="card new-entry" open data-collapse-mobile>
-      <summary class="card-head"><h2>Novo {{if .IsIncome}}recebimento{{else}}gasto{{end}}</h2></summary>
-      <form method="post" action="/lancamentos" class="form">
-        <input type="hidden" name="kind" value="{{.Kind}}">
-        <div class="row">
-          <label>Data<input type="date" name="date" value="{{iso .DefaultDate}}" required></label>
-          <label>Valor<input name="amount" inputmode="decimal" placeholder="0,00" required data-money></label>
-        </div>
-        {{template "currency-fields" (dict "Cur" "" "Rate" 0.0)}}
-        <label>{{if .IsIncome}}Fonte{{else}}Categoria{{end}}
-          <select name="category_id">
-            {{range .Categories}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
-          </select>
-        </label>
-        <label>ou nova {{if .IsIncome}}fonte{{else}}categoria{{end}}<input name="new_category" placeholder="opcional"></label>
-        <label>Descrição<input name="description" placeholder="{{if .IsIncome}}Salário, bolsa…{{else}}Mercado, farmácia…{{end}}"></label>
-        {{if not .IsIncome}}{{template "payment-select" ""}}{{template "card-fields" (dict "Cards" .Cards "Cur" 0 "New" true)}}{{end}}
-        {{if not .IsIncome}}{{if .Debts}}
-        <label>Abate dívida
-          <select name="debt_id"><option value="0">—</option>{{range .Debts}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select>
-        </label>
-        {{end}}{{end}}
-        <div class="repeat">
-          <label class="check"><input type="checkbox" name="repeat"> Repetir (vira recorrente)</label>
-          <div class="repeat-fields">{{template "recurrence-fields" .NewRec}}</div>
-        </div>
-        <button class="btn primary">Salvar</button>
-      </form>
-    </details>
-
-  </div>
 </section>
 {{end}}
 {{end}}

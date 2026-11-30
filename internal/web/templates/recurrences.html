@@ -1,14 +1,8 @@
 {{define "content"}}
 <div class="page-head">
-  <div>
-    <h1>Recorrentes</h1>
-    <p class="muted">Fonte única dos fixos: alterou aqui, todos os meses futuros mudam na hora.</p>
-  </div>
-  <div class="tabs">
-    <a href="/recorrentes?tipo=expense" class="{{if not .IsIncome}}on{{end}}">Gastos fixos</a>
-    <a href="/recorrentes?tipo=income" class="{{if .IsIncome}}on{{end}}">Receitas fixas</a>
-  </div>
+  <div><h1>{{if .IsIncome}}Receitas{{else}}Gastos{{end}}</h1></div>
 </div>
+{{template "section-tabs" .}}
 
 {{with .Suggestions}}
 <section class="card suggestions" id="sugestoes" aria-labelledby="sug-title">
@@ -48,9 +42,10 @@
   </article>
 </section>
 
-<section class="two-col wide-left">
+<section class="{{if .Editing}}two-col wide-left{{end}}">
   <article class="card">
-    <div class="card-head"><h2>{{if .IsIncome}}Receitas fixas{{else}}Gastos fixos{{end}}</h2></div>
+    <div class="card-head"><h2>{{if .IsIncome}}Receitas fixas{{else}}Gastos fixos{{end}}</h2>
+      <button type="button" class="btn small" popovertarget="quick-add" data-kind="{{.Kind}}" data-repeat>+ Nova</button></div>
     {{if .Rows}}
     <div class="table-scroll">
     <table class="grid">
@@ -73,12 +68,13 @@
       </tbody>
     </table>
     </div>
-    {{else}}<p class="empty">Nenhuma recorrência cadastrada.</p>{{end}}
+    {{else}}<p class="empty">Nenhuma recorrência.</p>{{end}}
   </article>
 
+  {{if .Editing}}
   <article class="card" id="form">
-    <div class="card-head"><h2>{{if .Editing}}Editar “{{.Form.Description}}”{{else}}Nova recorrência{{end}}</h2>
-      {{if .Editing}}<a class="link" href="/recorrentes?tipo={{.Kind}}">cancelar</a>{{end}}</div>
+    <div class="card-head"><h2>Editar “{{.Form.Description}}”</h2>
+      <a class="link" href="/recorrentes?tipo={{.Kind}}">cancelar</a></div>
     <form method="post" action="/recorrentes{{if .Editing}}/{{.Form.ID}}{{end}}" class="form">
       <input type="hidden" name="kind" value="{{.Kind}}">
       <label>Descrição<input name="description" value="{{.Form.Description}}" placeholder="{{if .IsIncome}}Salário{{else}}Condomínio, Netflix…{{end}}"></label>
@@ -106,10 +102,11 @@
       </label>
       <p class="hint">Vinculada a um financiamento, a parcela prevista de cada mês vem da tabela (amortização + juros + seguros), e cada mês confirmado abate a dívida.</p>
       {{end}}
-      {{if .Editing}}<label class="check"><input type="checkbox" name="active" {{if .Form.Active}}checked{{end}}> Ativa</label>{{end}}
+      <label class="check"><input type="checkbox" name="active" {{if .Form.Active}}checked{{end}}> Ativa</label>
       <p class="hint">Meses já confirmados mantêm o valor lançado. Os previstos usam o valor daqui.</p>
-      <button class="btn primary">{{if .Editing}}Salvar alterações{{else}}Adicionar{{end}}</button>
+      <button class="btn primary">Salvar alterações</button>
     </form>
   </article>
+  {{end}}
 </section>
 {{end}}

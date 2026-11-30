@@ -795,6 +795,9 @@ form:has(select[data-loan-system] option[value=none]:checked) .loan-fields { dis
      projected entries keep Confirmar/Pular on a second line */
   .entry { grid-template-columns: 44px minmax(0, 1fr) auto auto; gap: 8px; }
   .e-actions .edit-btn { display: none; }
+  .fatura-row .e-actions { display: none; } /* the title already opens the statement */
+  .view-tabs { display: flex; width: 100%; }
+  .view-tabs a { flex: 1; text-align: center; padding: 7px 4px; }
   .entry.projected .e-actions, .skipped-row .e-actions { grid-column: 2 / -1; justify-content: flex-start; }
   .pop-body { left: 0; right: auto; }
   .chart { height: 230px; }
@@ -883,14 +886,6 @@ form:has(select[data-loan-system] option[value=none]:checked) .loan-fields { dis
 /* Gastos/Receitas: entries first, charts on the "Análise" tab */
 .view-tabs { margin: 0 0 16px; }
 .month-analysis { margin-bottom: 16px; }
-details.new-entry > summary { list-style: none; cursor: pointer; }
-details.new-entry > summary::-webkit-details-marker { display: none; }
-details.new-entry:not([open]) > summary { margin-bottom: 0; }
-details.new-entry:not([open]) > summary h2::before { content: "+ "; }
-@media (max-width: 860px) {
-  /* on phones the add form comes first, collapsed to one line */
-  .entries-layout > .stack { order: -1; }
-}
 .month-analysis > .card { margin-bottom: 0; }
 .month-analysis:not(.two-col) > .card + .card { margin-top: 16px; }
 
@@ -1048,3 +1043,24 @@ dialog.dlg h2 { margin: 0 0 8px; font-size: 1.1rem; }
 .block-head .month-nav { margin-left: auto; }
 .budget-big small { font-size: .9rem; font-weight: 500; color: var(--muted); }
 .budget-big.negc small { color: inherit; }
+
+/* header "+": adds a gasto or a receita from any page */
+.add-btn { margin-left: auto; display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 50%;
+  border: 0; background: var(--accent); color: #fff; cursor: pointer; flex: none; }
+.add-btn:hover { filter: brightness(1.1); }
+.topbar-inner .add-btn ~ .profile-menu { margin-left: 0; }
+.quick-add[popover] { margin: min(10vh, 80px) auto auto; inset: 0; height: fit-content; max-height: calc(100vh - min(10vh, 80px) - 16px); overflow: auto;
+  border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: inherit; padding: 20px;
+  width: min(440px, calc(100vw - 24px)); box-shadow: var(--shadow); }
+.quick-add::backdrop { background: rgba(0, 0, 0, .35); }
+.kind-seg { display: flex; }
+.kind-seg label { flex: 1; margin: 0; }
+.kind-seg input { position: absolute; opacity: 0; pointer-events: none; }
+.kind-seg span { display: block; text-align: center; color: var(--muted); font-weight: 600; font-size: .9rem; padding: 7px 12px;
+  border-radius: 8px; cursor: pointer; }
+.kind-seg input:checked + span { background: var(--tab-on); color: var(--heading); box-shadow: var(--shadow); }
+.kind-seg input:focus-visible + span { outline: 2px solid var(--accent); }
+.more-opts > summary { cursor: pointer; color: var(--muted); font-size: .88rem; }
+.more-opts[open] > summary { margin-bottom: 10px; }
+.more-opts > * + * { margin-top: 10px; }
+.card-head .btn.small { margin-left: auto; }
