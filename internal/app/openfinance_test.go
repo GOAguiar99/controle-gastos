@@ -931,3 +931,43 @@ func TestOpenFinanceHouseholdAndFixedBills(t *testing.T) {
 		t.Errorf("gás confirms the month's occurrence whatever the value: %+v", r)
 	}
 }
+
+// The bank's purchase date and the fatura's can be days apart: the same
+// merchant and value up to 7 days away is the same purchase; among several
+// equal ones (daily parking), each bank row takes the closest.
+func TestOpenFinanceCardDatesApart(t *testing.T) {
+	s := newSvc(t)
+	f := newFakeOF()
+	s.SetOpenFinance(f)
+	f.addItem(s, "item-00000001")
+	f.accounts["item-00000001"] = []OFAccount{{ID: "card", Type: "CREDIT"}}
+	f.txs["card"] = []OFTransaction{
+		ofTx("clean", "2026-11-03", "DEBIT", 160, "Parafuzo* Limpeza#E17d"), // fatura says 07/11
+		ofTx("p23", "2026-11-23", "DEBIT", 28, "Bueno Park Estacioname"),
+		ofTx("p25", "2026-11-25", "DEBIT", 28, "Bueno Park Estacioname"),
+		ofTx("other", "2026-11-03", "DEBIT", 160, "Outra Loja"), // same value, another merchant, 4 days: new
+	}
+	add := func(date, desc string, cents int64) {
+		if _, err := s.AddTx(TxIn{Kind: finance.Expense, Date: d(date), Amount: cents, Category: CategoryRef{Name: "Outros"}, Description: desc, Payment: finance.Credit}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("2026-11-07", "Parafuzo* Limpeza#E17d", 16000)
+	add("2026-11-23", "Bueno Park Estacioname", 2800)
+	add("2026-11-24", "Bueno Park Estacioname", 2800)
+	it, err := s.LinkOpenFinance("item-00000001", time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, _ := s.PreviewOpenFinance(it.ID)
+	got := map[string]string{}
+	for _, r := range p.Rows {
+		got[r.ID] = r.Status
+	}
+	want := map[string]string{"pluggy:clean": OFDuplicate, "pluggy:p23": OFDuplicate, "pluggy:p25": OFDuplicate, "pluggy:other": OFNew}
+	for id, st := range want {
+		if got[id] != st {
+			t.Errorf("%s: %s, want %s", id, got[id], st)
+		}
+	}
+}
