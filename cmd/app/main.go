@@ -143,6 +143,12 @@ func serve() error {
 	if os.Getenv("APP_NO_FX") == "" { // PTAX for transactions in other currencies, from the Banco Central
 		a.FX = app.NewPTAX()
 	}
+	if id, secret := os.Getenv("PLUGGY_CLIENT_ID"), os.Getenv("PLUGGY_CLIENT_SECRET"); id != "" || secret != "" {
+		if id == "" || secret == "" {
+			return errors.New("Open Finance: defina PLUGGY_CLIENT_ID e PLUGGY_CLIENT_SECRET juntos")
+		}
+		a.OpenFinance = app.NewPluggy(id, secret)
+	}
 	a.Signup = env("APP_SIGNUP", app.SignupApproval)
 	if a.Signup != app.SignupApproval && a.Signup != app.SignupClosed {
 		return fmt.Errorf("APP_SIGNUP inválido: %q (use approval ou closed)", a.Signup)
@@ -186,6 +192,9 @@ func serve() error {
 	defer stop()
 	if os.Getenv("APP_NO_CDI") == "" { // CDI for the cash yield, from the Banco Central
 		go a.KeepCDIFresh(ctx, log.Printf)
+	}
+	if a.OpenFinance != nil { // bank connections, twice a day
+		go a.KeepOpenFinanceSynced(ctx, log.Printf)
 	}
 	if os.Getenv("APP_NO_INACTIVE_PURGE") == "" { // erase accounts unused for 12 months, daily
 		go a.KeepPurgingInactive(ctx, log.Printf)

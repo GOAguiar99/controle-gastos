@@ -1,0 +1,73 @@
+package mcpserver
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"controle-gastos/internal/app"
+)
+
+type fakeOF struct{}
+
+func (fakeOF) ClientUserID(int64) string                                    { return "cg-test" }
+func (fakeOF) ConnectToken(context.Context, string, string) (string, error) { return "tok", nil }
+func (fakeOF) Item(_ context.Context, id string) (app.OFItem, error) {
+	it := app.OFItem{ID: id, Status: "UPDATED", ClientUserID: "cg-test"}
+	it.Connector.Name = "Inter"
+	return it, nil
+}
+func (fakeOF) Accounts(context.Context, string) ([]app.OFAccount, error) {
+	return []app.OFAccount{{ID: "acc", Type: "BANK"}}, nil
+}
+func (fakeOF) Transactions(context.Context, string, time.Time) ([]app.OFTransaction, error) {
+	return []app.OFTransaction{
+		{ID: "1", Date: "2026-11-10T12:00:00Z", Type: "DEBIT", Amount: -25, Description: "Padaria", Status: "POSTED"},
+		{ID: "2", Date: "2026-11-11T12:00:00Z", Type: "DEBIT", Amount: -900, Description: "Pagamento fatura cartão", Status: "POSTED"},
+	}, nil
+}
+func (fakeOF) DeleteItem(context.Context, string) error { return nil }
+
+func TestOpenFinanceTools(t *testing.T) {
+	cs, svc := connect(t)
+	var list ofItemsOut
+	call(t, cs, "list_open_finance", nil, &list, false)
+	if list.Enabled || len(list.Items) != 0 {
+		t.Fatalf("off: %+v", list)
+	}
+	if msg := call(t, cs, "sync_open_finance", nil, nil, true); !strings.Contains(msg, "não está configurado") {
+		t.Fatalf("off sync: %s", msg)
+	}
+
+	svc.SetOpenFinance(fakeOF{})
+	it, err := svc.LinkOpenFinance("item-0000001", time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ok okOut
+	call(t, cs, "set_open_finance_bank", map[string]any{"id": it.ID, "enabled": true}, &ok, false)
+	var res ofSyncOut
+	call(t, cs, "sync_open_finance", nil, &res, false)
+	if res.Imported != 0 || len(res.Items) != 1 || !res.Items[0].Waiting {
+		t.Fatalf("sync before review: %+v", res)
+	}
+	var p ofPreviewOut
+	call(t, cs, "preview_open_finance", map[string]any{"id": it.ID}, &p, false)
+	if p.New != 1 || p.Skipped != 1 || len(p.Rows) != 2 || p.Bank != "Inter" || p.Rows[0].ID == "" || p.Rows[0].Account != "conta" {
+		t.Fatalf("preview: %+v", p)
+	}
+	var imp ofSyncItemOut
+	call(t, cs, "import_open_finance", map[string]any{"id": it.ID, "exclude": []string{"pluggy:none"}}, &imp, false)
+	if imp.Imported != 1 || imp.Skipped != 1 {
+		t.Fatalf("import: %+v", imp)
+	}
+	call(t, cs, "sync_open_finance", nil, &res, false)
+	if res.Imported != 0 {
+		t.Fatalf("again: %+v", res)
+	}
+	call(t, cs, "list_open_finance", nil, &list, false)
+	if !list.Enabled || len(list.Items) != 1 || list.Items[0].SyncedAt == "" || list.Items[0].ImportFrom != "2026-11-01" || !list.Items[0].Reviewed || !list.Items[0].BankAccount {
+		t.Fatalf("list: %+v", list)
+	}
+}

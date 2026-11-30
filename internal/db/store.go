@@ -173,6 +173,9 @@ type TxInput struct {
 	Currency   string
 	OrigAmount int64
 	FXRate     float64
+	// ExternalID identifies the row in the system it came from
+	// ("pluggy:<id>" for Open Finance); unique per ledger. "" = none.
+	ExternalID string
 }
 
 const txSelect = `SELECT t.id, t.kind, t.date, t.amount_cents, t.category_id, c.name, t.payment_method, t.fixed, t.description,
@@ -242,8 +245,8 @@ func (s *Store) Tx(id int64) (finance.Entry, error) {
 }
 
 const txInsert = `INSERT INTO transactions (kind, date, amount_cents, category_id, description, recurrence_id, occurrence_month, debt_id, source, created_by, payment_method, fixed,
-	card_id, statement_month, cash_date, installment_n, installment_of, installment_group, currency, orig_amount_cents, fx_rate)
-	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)`
+	card_id, statement_month, cash_date, installment_n, installment_of, installment_group, currency, orig_amount_cents, fx_rate, external_id)
+	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)`
 
 // txArgs builds the insert arguments; the author is always the store's
 // acting user, never something from the input.
@@ -257,7 +260,7 @@ func (s *Store) txArgs(in TxInput) []any {
 	args := []any{in.Kind, in.Date, in.Amount, in.CategoryID, in.Description,
 		nz(in.RecurrenceID), nzs(in.OccMonth), nz(in.DebtID), in.Source, nz(s.userID), in.Payment, in.Fixed,
 		nz(in.CardID), statementArg(in), cashArg(in), nzi(in.InstallmentN), nzi(in.InstallmentOf), nil}
-	return append(args, fxArgs(in)...)
+	return append(append(args, fxArgs(in)...), nzs(in.ExternalID))
 }
 
 // fxArgs are currency, orig_amount_cents and fx_rate (all NULL in reais).

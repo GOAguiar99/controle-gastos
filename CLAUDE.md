@@ -97,6 +97,15 @@ and infra do. Signed-in users are redirected there (GET pages except `/perfil*` 
 with no use for `app.InactivityMonths` (12) are erased daily by `serve` (`App.PurgeInactive`, also the
 CLI `purge-inactive`); keep the page, the privacy policy and SECURITY.md in sync with that rule.
 
+Open Finance (`internal/app/openfinance.go`, Pluggy client in `pluggy.go`) is on only with
+`PLUGGY_CLIENT_ID`/`PLUGGY_CLIENT_SECRET` (`App.OpenFinance`). Connecting is web-only (Perfil → Open Finance,
+widget + bank consent); `list_open_finance`/`sync_open_finance`/`preview_open_finance`/`import_open_finance`/
+`set_open_finance_bank` on MCP. Cards only by default (`bank_enabled` opt-in, which resets the review); nothing is
+imported before the first review (`confirmed_at`); rows the user excludes are marked seen. An item is accepted only if its
+`clientUserId` is the ledger's (`ClientUserID`); imports set `source='openfinance'` and `external_id='pluggy:<id>'`,
+and every handled id goes to `open_finance_seen`. `serve` syncs every 12 h through `open_finance_ledgers` (ledger
+ids only, no RLS). Tests use a fake `app.OpenFinance`; `pluggyURL` points the real client at a test server.
+
 The MCP endpoint is `/mcp/{token}`: each link belongs to one user and ledger and can be revoked from
 the profile. That route skips the session and cross-origin middleware; the secret token is its only auth.
 

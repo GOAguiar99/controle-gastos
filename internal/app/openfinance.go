@@ -1,0 +1,806 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"math"
+	"net/http"
+	"regexp"
+	"strings"
+	"time"
+
+	"controle-gastos/internal/db"
+	"controle-gastos/internal/finance"
+)
+
+// SourceOpenFinance marks transactions imported from a bank connection.
+const SourceOpenFinance = "openfinance"
+
+// ofExternalPrefix namespaces Pluggy transaction ids in transactions.external_id.
+const ofExternalPrefix = "pluggy:"
+
+// ofResync is how far back each sync looks again, for transactions the bank
+// posts late; the seen table keeps them from being imported twice.
+const ofResync = 30 * 24 * time.Hour
+
+func errOFOff() error {
+	return invalid("Open Finance não está configurado neste servidor (defina PLUGGY_CLIENT_ID e PLUGGY_CLIENT_SECRET)")
+}
+
+// OpenFinanceEnabled reports whether this server can connect banks.
+func (s *Service) OpenFinanceEnabled() bool { return s.of != nil }
+
+func (s *Service) OpenFinanceItems() ([]db.OpenFinanceItem, error) { return s.st.OpenFinanceItems() }
+
+// OpenFinanceConnectToken is the short-lived (30 min) token the Pluggy
+// Connect widget opens with. id = 0 connects a new bank; an item of this
+// ledger reopens it to renew its consent or credentials.
+func (s *Service) OpenFinanceConnectToken(id int64) (string, error) {
+	if s.of == nil {
+		return "", errOFOff()
+	}
+	itemID := ""
+	if id != 0 {
+		it, err := s.st.OpenFinanceItem(id)
+		if err != nil {
+			return "", notFound(err, "conexão")
+		}
+		itemID = it.ItemID
+	}
+	return s.of.ConnectToken(s.st.Context(), s.of.ClientUserID(s.st.LedgerID()), itemID)
+}
+
+var reItemID = regexp.MustCompile(`^[A-Za-z0-9-]{8,64}$`)
+
+// LinkOpenFinance saves the bank connection the widget just created. The
+// item must carry this ledger's clientUserId: an item id copied from another
+// account is refused. Transactions before importFrom are never imported
+// (zero: all the history the bank shares). Nothing is imported until the
+// user reviews the first import (PreviewOpenFinance, ImportOpenFinance).
+func (s *Service) LinkOpenFinance(itemID string, importFrom time.Time) (db.OpenFinanceItem, error) {
+	if s.of == nil {
+		return db.OpenFinanceItem{}, errOFOff()
+	}
+	itemID = strings.TrimSpace(itemID)
+	if !reItemID.MatchString(itemID) {
+		return db.OpenFinanceItem{}, invalid("conexão inválida")
+	}
+	if importFrom.After(s.Today()) {
+		return db.OpenFinanceItem{}, invalid("a data inicial da importação não pode ser no futuro")
+	}
+	it, err := s.of.Item(s.st.Context(), itemID)
+	var he *httpError
+	if errors.As(err, &he) && (he.status == http.StatusNotFound || he.status == http.StatusBadRequest) {
+		return db.OpenFinanceItem{}, invalid("conexão não encontrada na Pluggy")
+	}
+	if err != nil {
+		return db.OpenFinanceItem{}, err
+	}
+	notOurs := invalid("esta conexão não foi criada por esta carteira")
+	if it.ClientUserID != s.of.ClientUserID(s.st.LedgerID()) {
+		Audit("open_finance_refused", "ledger_id", s.st.LedgerID(), "reason", "client_user_id")
+		return db.OpenFinanceItem{}, notOurs
+	}
+	id, ok, err := s.st.AddOpenFinanceItem(it.ID, it.Connector.Name, it.Status, importFrom)
+	if err != nil {
+		return db.OpenFinanceItem{}, err
+	}
+	if !ok {
+		return db.OpenFinanceItem{}, notOurs
+	}
+	Audit("open_finance_linked", "ledger_id", s.st.LedgerID(), "item", id)
+	return s.st.OpenFinanceItem(id)
+}
+
+// UnlinkOpenFinance removes a connection: here and at Pluggy, which ends the
+// consent. The transactions it imported stay.
+func (s *Service) UnlinkOpenFinance(id int64) error {
+	it, err := s.st.OpenFinanceItem(id)
+	if err != nil {
+		return notFound(err, "conexão")
+	}
+	if err := s.st.DeleteOpenFinanceItem(id); err != nil {
+		return err
+	}
+	Audit("open_finance_unlinked", "ledger_id", s.st.LedgerID(), "item", id)
+	if s.of != nil {
+		if err := s.of.DeleteItem(s.st.Context(), it.ItemID); err != nil {
+			var he *httpError
+			if !errors.As(err, &he) || he.status != http.StatusNotFound {
+				Audit("open_finance_unlink_remote_failed", "ledger_id", s.st.LedgerID(), "item", id)
+				return invalid("conexão removida do app, mas a Pluggy não confirmou o fim do acesso: revogue-o também no app do seu banco ou em meu.pluggy.ai")
+			}
+		}
+	}
+	return nil
+}
+
+// What importing does with each Pluggy transaction.
+const (
+	OFNew        = "novo"
+	OFRecurrence = "confirma recorrência"
+	OFDuplicate  = "já lançado"
+	OFSkipped    = "não entra"
+	OFDiscarded  = "desconsiderado" // the user chose to leave it out
+)
+
+// OFRow is a Pluggy transaction and what importing it does.
+type OFRow struct {
+	ID          string // the bank's transaction ("pluggy:<id>"): pass it to ImportOpenFinance to leave it out
+	Card        bool   // from a credit card (else a bank account)
+	Date        time.Time
+	Description string
+	Amount      int64
+	Kind        finance.Kind
+	Payment     finance.PaymentMethod
+	Status      string     // OFNew, OFRecurrence, OFDuplicate, OFSkipped
+	Note        string     // why, or what it matched
+	Category    string     // for OFNew and OFRecurrence
+	keepTrying  bool       // a conflict: not marked seen, decided again next time
+	row         db.TxInput // what gets saved (OFNew, OFRecurrence)
+}
+
+// OFPreview is what importing a connection would do now.
+type OFPreview struct {
+	Item                                 db.OpenFinanceItem
+	Status                               string // Pluggy item status
+	Rows                                 []OFRow
+	New, Recurrence, Duplicates, Skipped int
+	NewTotal                             int64 // sum of the new expenses
+}
+
+// SetOpenFinanceBank turns importing a connection's bank accounts (pix,
+// débito, boletos, receitas) on or off; cards are always imported. Turning it
+// on asks for a new review before anything else is imported.
+func (s *Service) SetOpenFinanceBank(id int64, on bool) error {
+	if _, err := s.st.OpenFinanceItem(id); err != nil {
+		return notFound(err, "conexão")
+	}
+	if err := s.st.SetOpenFinanceBank(id, on); err != nil {
+		return err
+	}
+	Audit("open_finance_bank", "ledger_id", s.st.LedgerID(), "item", id, "on", on)
+	return nil
+}
+
+// OFItemSync is what one sync did for one connection.
+type OFItemSync struct {
+	ID         int64
+	Connector  string
+	Status     string
+	Imported   int
+	Recurrence int  // of Imported: confirmed recurrence occurrences
+	Skipped    int  // pending, card bill payments, transfers between own accounts, refunds
+	Duplicates int  // already in the app, entered by hand or from a statement
+	Discarded  int  // left out by the user in the review
+	Waiting    bool // first import not reviewed yet: nothing was imported
+	Error      string
+}
+
+type OFSync struct {
+	Items    []OFItemSync
+	Imported int
+}
+
+// PreviewOpenFinance fetches a connection's transactions and tells, without
+// saving, what importing them would do.
+func (s *Service) PreviewOpenFinance(id int64) (OFPreview, error) {
+	if s.of == nil {
+		return OFPreview{}, errOFOff()
+	}
+	it, err := s.st.OpenFinanceItem(id)
+	if err != nil {
+		return OFPreview{}, notFound(err, "conexão")
+	}
+	p := OFPreview{Item: it}
+	status, rows, err := s.ofRows(it)
+	if err != nil {
+		return p, err
+	}
+	p.Status, p.Rows = status, rows
+	for _, r := range rows {
+		switch r.Status {
+		case OFNew:
+			p.New++
+			if r.Kind == finance.Expense {
+				p.NewTotal += r.Amount
+			}
+		case OFRecurrence:
+			p.Recurrence++
+		case OFDuplicate:
+			p.Duplicates++
+		default:
+			p.Skipped++
+		}
+	}
+	return p, nil
+}
+
+// ImportOpenFinance imports a connection now; the first call approves it
+// for the automatic syncs. exclude lists row IDs (OFRow.ID) the user left
+// out: they are never imported, now or later (deleting an imported
+// transaction has the same effect).
+func (s *Service) ImportOpenFinance(id int64, exclude []string) (OFItemSync, error) {
+	if s.of == nil {
+		return OFItemSync{}, errOFOff()
+	}
+	it, err := s.st.OpenFinanceItem(id)
+	if err != nil {
+		return OFItemSync{}, notFound(err, "conexão")
+	}
+	skip := map[string]bool{}
+	for _, e := range exclude {
+		skip[e] = true
+	}
+	r := s.syncItem(it, skip)
+	if r.Error != "" {
+		return r, invalid("%s", r.Error)
+	}
+	if !it.Confirmed {
+		if err := s.st.ConfirmOpenFinanceItem(id); err != nil {
+			return r, err
+		}
+		Audit("open_finance_confirmed", "ledger_id", s.st.LedgerID(), "item", id)
+	}
+	return r, nil
+}
+
+// SyncOpenFinance brings the new transactions of every approved connection;
+// one whose first import was not reviewed yet is reported as waiting.
+func (s *Service) SyncOpenFinance() (OFSync, error) {
+	if s.of == nil {
+		return OFSync{}, errOFOff()
+	}
+	items, err := s.st.OpenFinanceItems()
+	if err != nil {
+		return OFSync{}, err
+	}
+	var out OFSync
+	for _, it := range items {
+		if !it.Confirmed {
+			out.Items = append(out.Items, OFItemSync{ID: it.ID, Connector: it.Connector, Status: it.Status, Waiting: true})
+			continue
+		}
+		r := s.syncItem(it, nil)
+		out.Items = append(out.Items, r)
+		out.Imported += r.Imported
+	}
+	return out, nil
+}
+
+func (s *Service) syncItem(it db.OpenFinanceItem, exclude map[string]bool) OFItemSync {
+	r := OFItemSync{ID: it.ID, Connector: it.Connector, Status: it.Status}
+	status, rows, err := s.ofRows(it)
+	var retry time.Time
+	if err == nil {
+		for i := range rows {
+			if exclude[rows[i].ID] && (rows[i].Status == OFNew || rows[i].Status == OFRecurrence) {
+				rows[i].Status = OFDiscarded
+			}
+		}
+		r.Status = cmpOr(status, r.Status)
+		err = s.saveRows(rows, &r)
+		for _, row := range rows {
+			if row.keepTrying && (retry.IsZero() || row.Date.Before(retry)) {
+				retry = row.Date
+			}
+		}
+	}
+	msg := ""
+	if err != nil {
+		msg = err.Error()
+		if v, ok := err.(*ValidationError); ok {
+			msg = v.Msg
+		}
+		r.Error = msg
+	}
+	if err := s.st.MarkOpenFinanceSync(it.ID, r.Status, msg, s.now(), retry); err != nil && r.Error == "" {
+		r.Error = err.Error()
+	}
+	return r
+}
+
+// ofRows fetches the item's transactions not handled before and decides each.
+func (s *Service) ofRows(it db.OpenFinanceItem) (status string, rows []OFRow, err error) {
+	ctx := s.st.Context()
+	pi, err := s.of.Item(ctx, it.ItemID)
+	if err != nil {
+		return "", nil, err
+	}
+	if pi.ClientUserID != s.of.ClientUserID(s.st.LedgerID()) {
+		return "", nil, invalid("esta conexão não pertence mais a esta carteira")
+	}
+	from := it.ImportFrom
+	if !it.SyncedAt.IsZero() && it.Confirmed {
+		if f := finance.DateOnly(it.SyncedAt.Add(-ofResync).In(s.loc)); f.After(from) {
+			from = f
+		}
+		// back to the oldest purchase a conflict left out, to decide it again
+		// (with a margin: a card parcel's date here is not the bank's date)
+		if r := it.RetryFrom.AddDate(0, 0, -40); !it.RetryFrom.IsZero() && r.Before(from) {
+			from = r
+			if !it.ImportFrom.IsZero() && from.Before(it.ImportFrom) {
+				from = it.ImportFrom
+			}
+		}
+	}
+	accounts, err := s.of.Accounts(ctx, it.ItemID)
+	if err != nil {
+		return pi.Status, nil, err
+	}
+	var cands []ofCand
+	for _, a := range accounts {
+		if !strings.EqualFold(a.Type, "CREDIT") && !it.BankEnabled {
+			continue // cards only: the account is the user's choice
+		}
+		txs, err := s.of.Transactions(ctx, a.ID, from)
+		if err != nil {
+			return pi.Status, nil, err
+		}
+		for _, t := range txs {
+			cands = append(cands, s.ofCandidate(a, t, it.ImportFrom))
+		}
+	}
+	rows, err = s.decide(cands)
+	return pi.Status, rows, err
+}
+
+// ofCand is a Pluggy transaction mapped to the app.
+type ofCand struct {
+	ext    string // external id ("pluggy:<id>")
+	skip   string // why it is handled without importing (marked seen)
+	ignore bool   // not handled now (pending, before importFrom): may come back
+	tx     TxIn
+	// card installment: parcel n of total (0 = à vista)
+	n, total int
+	category string // Pluggy's category, for a first guess
+	card     bool
+}
+
+func (s *Service) ofCandidate(a OFAccount, t OFTransaction, importFrom time.Time) ofCand {
+	c := ofCand{ext: ofExternalPrefix + t.ID, category: t.Category}
+	date := ofDate(t.Date, s.loc)
+	credit := strings.EqualFold(a.Type, "CREDIT")
+	c.card = credit
+	if credit && t.CreditCardMetadata != nil {
+		if d := ofDate(t.CreditCardMetadata.PurchaseDate, s.loc); !d.IsZero() {
+			date = d
+		}
+		if m := t.CreditCardMetadata; m.TotalInstallments > 1 && m.InstallmentNumber > 0 {
+			c.n, c.total = m.InstallmentNumber, m.TotalInstallments
+			// parcel n is dated n-1 months after the purchase, as the app's own parcels
+			date = addMonths(date, c.n-1)
+		}
+	}
+	if t.ID == "" || date.IsZero() || (!importFrom.IsZero() && date.Before(importFrom)) || !strings.EqualFold(t.Status, "POSTED") {
+		c.ignore = true
+		return c
+	}
+	v := t.Amount
+	if t.AmountInAccount != nil && t.Currency != "" && !strings.EqualFold(t.Currency, cmpOr(a.Currency, "BRL")) {
+		v = *t.AmountInAccount
+	}
+	cents := int64(math.Round(math.Abs(v) * 100))
+	desc := strings.Join(strings.Fields(t.Description), " ")
+	c.tx = TxIn{Date: date, Amount: cents, Description: desc, Source: SourceOpenFinance}
+	if c.n > 0 {
+		c.tx.Description = fmt.Sprintf("%s %d/%d", desc, c.n, c.total)
+	}
+	switch {
+	case cents == 0:
+		c.skip = "valor zero"
+	case credit:
+		// card: positive = a purchase; negative = the bill payment or a refund
+		if v < 0 {
+			c.skip = "pagamento ou estorno no cartão"
+			c.tx.Kind = finance.Income
+			return c
+		}
+		c.tx.Kind, c.tx.Payment = finance.Expense, finance.Credit
+	default:
+		out := strings.EqualFold(t.Type, "DEBIT") || (t.Type == "" && v < 0)
+		c.tx.Kind = finance.Income
+		if out {
+			c.tx.Kind, c.tx.Payment = finance.Expense, finance.Debit
+			if t.PaymentData != nil {
+				switch strings.ToUpper(t.PaymentData.PaymentMethod) {
+				case "PIX":
+					c.tx.Payment = finance.Pix
+				case "BOLETO":
+					c.tx.Payment = finance.Boleto
+				}
+			}
+			if c.tx.Payment == finance.Debit && strings.Contains(fold(desc), "pix") {
+				c.tx.Payment = finance.Pix
+			}
+		}
+		switch {
+		case isInvestment(t.Category, desc):
+			c.skip = "aplicação ou resgate de investimento (o dinheiro continua seu)"
+		case isOwnTransfer(a, t, desc, out):
+			c.skip = "transferência entre contas suas"
+		case out && isBillPayment(t.Category, desc):
+			c.skip = "pagamento da fatura (as compras do cartão entram uma a uma)"
+		}
+	}
+	return c
+}
+
+func cmpOr(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
+
+// ofDate reads a Pluggy date (ISO 8601) as the calendar day in loc.
+func ofDate(v string, loc *time.Location) time.Time {
+	if v == "" {
+		return time.Time{}
+	}
+	if t, err := time.Parse(time.RFC3339Nano, v); err == nil {
+		return finance.DateOnly(t.In(loc))
+	}
+	if t, err := time.Parse("2006-01-02", v); err == nil {
+		return t
+	}
+	return time.Time{}
+}
+
+// isBillPayment: paying the card bill from the account. The card's own
+// purchases are imported one by one, so the payment would count twice.
+func isBillPayment(category, desc string) bool {
+	c, d := fold(category), fold(desc)
+	if strings.Contains(c, "credit card payment") || strings.Contains(c, "pagamento de cartao") {
+		return true
+	}
+	return strings.Contains(d, "fatura") && (strings.Contains(d, "pag") || strings.Contains(d, "pgto") || strings.Contains(d, "cartao"))
+}
+
+// isOwnTransfer: money moved between the user's own accounts is neither
+// income nor spending: Pluggy says so, payer and receiver have the same
+// CPF/CNPJ, or the other side carries the account holder's full name (their
+// own MEI, "53.847.782 FULANO DE TAL").
+func isOwnTransfer(a OFAccount, t OFTransaction, desc string, out bool) bool {
+	c := fold(t.Category)
+	if strings.Contains(c, "same person") || strings.Contains(c, "same ownership") ||
+		strings.Contains(c, "mesma titularidade") || strings.Contains(fold(desc), "mesma titularidade") {
+		return true
+	}
+	other := ""
+	if p := t.PaymentData; p != nil {
+		if d := p.Payer.doc(); d != "" && d == p.Receiver.doc() {
+			return true
+		}
+		if out && p.Receiver != nil {
+			other = p.Receiver.Name
+		} else if !out && p.Payer != nil {
+			other = p.Payer.Name
+		}
+	}
+	owner := fold(a.Owner)
+	if len(strings.Fields(owner)) < 2 { // a full name, not just "Ana"
+		return false
+	}
+	if _, after, ok := strings.Cut(desc, "|"); ok {
+		other += " | " + after
+	}
+	return strings.Contains(fold(other), owner)
+}
+
+var reInvestment = regexp.MustCompile(`^(aplicacao|resgate|investimento|compra|venda)( (em|de|do|da|no|na))? (rdb|cdb|lci|lca|lc|cri|cra|poupanca|tesouro|fundo|fundos|investimento|investimentos|acoes|criptomoedas?|cripto|bitcoin)\b`)
+
+// isInvestment: moving money into or out of an investment changes where it
+// is, not how much was earned or spent.
+func isInvestment(category, desc string) bool {
+	c := fold(category)
+	if strings.Contains(c, "investment") || strings.Contains(c, "fixed income") || strings.Contains(c, "variable income") {
+		return true
+	}
+	return reInvestment.MatchString(fold(desc))
+}
+
+// pluggyCategories maps Pluggy's categories to the default categories, for
+// purchases from merchants the wallet has no history with. Only categories
+// that exist in the wallet are used.
+var pluggyCategories = map[string]string{
+	"groceries": "Alimentação", "eating out": "Alimentação", "food delivery": "Alimentação", "bakery": "Alimentação",
+	"supermarkets": "Alimentação", "restaurants": "Alimentação",
+	"taxi and ride-hailing": "Transporte", "gas stations": "Transporte", "parking": "Transporte", "vehicle maintenance": "Transporte",
+	"public transportation": "Transporte", "tolls": "Transporte", "transportation": "Transporte", "vehicle insurance": "Transporte",
+	"pharmacy": "Saúde", "optometry": "Saúde", "hospital clinics and labs": "Saúde", "dentist": "Saúde", "health insurance": "Saúde",
+	"gyms and fitness centers": "Saúde", "wellness and fitness": "Saúde", "health": "Saúde",
+	"housing": "Moradia", "houseware": "Moradia", "rent": "Moradia", "home improvement": "Moradia",
+	"electricity": "Luz", "gas": "Gás", "water": "Moradia", "internet": "Internet", "telecommunications": "Internet",
+	"cinema, theater and concerts": "Lazer", "leisure": "Lazer", "travel": "Lazer", "tourism": "Lazer", "lodging": "Lazer",
+	"airport and airlines": "Lazer", "entertainment": "Lazer", "gaming": "Lazer", "bars": "Lazer",
+	"digital services": "Assinaturas", "video streaming": "Assinaturas", "music streaming": "Assinaturas", "mobile": "Assinaturas",
+	"clothing": "Compras", "shopping": "Compras", "electronics": "Compras", "online shopping": "Compras", "pet supplies and vet": "Compras",
+	"bookstore": "Educação", "education": "Educação", "school": "Educação", "university": "Educação", "online courses": "Educação",
+	"taxes": "Impostos/Taxas", "tax on financial operations": "Impostos/Taxas", "account fees": "Impostos/Taxas",
+	"bank fees": "Impostos/Taxas", "interests charged": "Impostos/Taxas", "late payment and overdraft costs": "Impostos/Taxas",
+	"salary": "Salário",
+}
+
+// pluggyCategory is the wallet category for a Pluggy category, if both exist.
+func (s *Service) pluggyCategory(kind finance.Kind, category string) (db.Category, bool) {
+	name, ok := pluggyCategories[fold(category)]
+	if !ok {
+		return db.Category{}, false
+	}
+	c, ok, err := s.findCategory(kind, name)
+	return c, ok && err == nil
+}
+
+// ofWindow is how far apart (days) a bank date and the date already in the
+// app may be and still be the same transaction.
+const ofWindow = 3
+
+// decide turns the candidates not handled before into rows. Against what is
+// already in the app (anything not imported from Open Finance):
+//   - a card parcel n/total matches the parcel n of total with the same value
+//     (±5 centavos), whatever its date: statements date parcels differently;
+//   - else the same kind and value, ±3 days, both on credit or both not;
+//   - else a projected recurrence occurrence of the same kind, ±7 days and
+//     value within 10% becomes its confirmation (recurrence's category and
+//     description, the bank's value and date);
+//   - a card purchase in a month whose fatura was entered as one total
+//     ("Fatura cartão" on credit, no card) would count twice: not imported,
+//     and decided again on the next sync.
+func (s *Service) decide(cands []ofCand) ([]OFRow, error) {
+	var ids []string
+	for _, c := range cands {
+		if !c.ignore {
+			ids = append(ids, c.ext)
+		}
+	}
+	seen, err := s.st.OpenFinanceSeen(ids)
+	if err != nil {
+		return nil, err
+	}
+	var todo []ofCand
+	var lo, hi time.Time
+	for _, c := range cands {
+		if c.ignore || seen[c.ext] {
+			continue
+		}
+		seen[c.ext] = true // the same id twice in one answer
+		todo = append(todo, c)
+		if lo.IsZero() || c.tx.Date.Before(lo) {
+			lo = c.tx.Date
+		}
+		if c.tx.Date.After(hi) {
+			hi = c.tx.Date
+		}
+	}
+	if len(todo) == 0 {
+		return nil, nil
+	}
+	// wide enough for faturas due ~45 days after a purchase and for parcels
+	// the app dated differently
+	from, to := finance.MonthOf(lo.AddDate(0, 0, -40)), finance.MonthOf(hi.AddDate(0, 0, 60))
+	if to-from > 12*10 {
+		from = to - 12*10
+	}
+	existing, _, err := s.st.Entries(from, to)
+	if err != nil {
+		return nil, err
+	}
+	mine, err := s.st.TxIDsBySource(SourceOpenFinance, from.First(), to.Last())
+	if err != nil {
+		return nil, err
+	}
+	guess, err := s.categoryGuesser()
+	if err != nil {
+		return nil, err
+	}
+	used := map[int64]bool{}
+	usedOcc := map[string]bool{}
+	var rows []OFRow
+	for _, c := range todo {
+		r := OFRow{ID: c.ext, Card: c.card, Date: c.tx.Date, Description: c.tx.Description, Amount: c.tx.Amount, Kind: c.tx.Kind, Payment: c.tx.Payment}
+		if c.skip != "" {
+			r.Status, r.Note = OFSkipped, c.skip
+			rows = append(rows, r)
+			continue
+		}
+		if e, ok := ofSameTx(existing, c, used, mine); ok {
+			used[e.ID] = true
+			r.Status, r.Note = OFDuplicate, "já lançado em "+e.Date.Format("02/01/2006")+" ("+e.Category+cmpPrefix(" · ", e.Description)+")"
+			rows = append(rows, r)
+			continue
+		}
+		if c.tx.Payment == finance.Credit {
+			if e, ok := ofLooseBill(existing, c.tx.Date); ok {
+				r.Status, r.Note, r.keepTrying = OFDuplicate, "a fatura deste mês já está lançada como valor total ("+finance.BRL(e.Amount)+" em "+e.Date.Format("02/01")+"): apague o total para importar as compras", true
+				rows = append(rows, r)
+				continue
+			}
+		}
+		if e, ok := ofOccurrence(existing, c.tx, usedOcc); ok {
+			rec, err := s.Recurrence(e.RecurrenceID)
+			if err != nil {
+				return nil, err
+			}
+			usedOcc[occKey(e)] = true
+			pay := c.tx.Payment
+			if pay == "" || rec.Kind == finance.Income {
+				pay = rec.Payment
+			}
+			row := db.TxInput{Kind: rec.Kind, Date: c.tx.Date, Amount: c.tx.Amount, CategoryID: rec.CategoryID, Description: rec.Description,
+				RecurrenceID: rec.ID, OccMonth: e.OccMonth, DebtID: rec.DebtID, Source: SourceOpenFinance,
+				Payment: pay, Fixed: rec.Kind == finance.Expense, ExternalID: c.ext}.Charge(s.cardOf(rec.CardID, pay))
+			r.Status, r.Category, r.row = OFRecurrence, e.Category, row
+			r.Note = "confirma " + rec.Description + " de " + e.Date.Format("01/2006")
+			r.Description = rec.Description
+			rows = append(rows, r)
+			continue
+		}
+		in := c.tx
+		in.Category = CategoryRef{Name: "Outros", Create: true}
+		if g, ok := guess(c.tx.Description); ok && in.Kind == finance.Expense {
+			in.Category = CategoryRef{ID: g.ID}
+			r.Category = g.Name
+		} else if pc, ok := s.pluggyCategory(in.Kind, c.category); ok {
+			in.Category = CategoryRef{ID: pc.ID}
+			r.Category = pc.Name
+		}
+		if r.Category == "" {
+			r.Category = "Outros"
+		}
+		row, err := s.txInput(in)
+		if err != nil {
+			return nil, err
+		}
+		row.ExternalID = c.ext
+		r.Status, r.row = OFNew, row
+		rows = append(rows, r)
+	}
+	return rows, nil
+}
+
+func cmpPrefix(sep, v string) string {
+	if v == "" {
+		return ""
+	}
+	return sep + v
+}
+
+func occKey(e finance.Entry) string { return fmt.Sprint(e.RecurrenceID, "/", e.OccMonth) }
+
+func ofSameTx(existing []finance.Entry, c ofCand, used, mine map[int64]bool) (finance.Entry, bool) {
+	for _, e := range existing {
+		if used[e.ID] || mine[e.ID] || e.Projected || e.StatementRest || e.ID == 0 || e.Kind != c.tx.Kind {
+			continue
+		}
+		if c.total > 0 {
+			if e.InstallmentOf == c.total && e.InstallmentN == c.n && abs64(e.Amount-c.tx.Amount) <= 5 {
+				return e, true
+			}
+			continue
+		}
+		if e.Amount != c.tx.Amount || (e.Payment == finance.Credit) != (c.tx.Payment == finance.Credit) {
+			continue
+		}
+		if days := e.Date.Sub(c.tx.Date).Hours() / 24; days >= -ofWindow && days <= ofWindow {
+			return e, true
+		}
+	}
+	return finance.Entry{}, false
+}
+
+// ofLooseBill finds a whole fatura entered as one expense (no card) due in
+// the 50 days after a purchase.
+func ofLooseBill(existing []finance.Entry, purchase time.Time) (finance.Entry, bool) {
+	for _, e := range existing {
+		if e.Projected || e.StatementRest || e.Kind != finance.Expense || e.CardID != 0 || !isBillTotal(e.Category) {
+			continue
+		}
+		if days := e.Date.Sub(purchase).Hours() / 24; days >= 0 && days <= 50 {
+			return e, true
+		}
+	}
+	return finance.Entry{}, false
+}
+
+func ofOccurrence(existing []finance.Entry, in TxIn, used map[string]bool) (finance.Entry, bool) {
+	for _, e := range existing {
+		if !e.Projected || e.Forecast || e.RecurrenceID == 0 || e.Kind != in.Kind || used[occKey(e)] {
+			continue
+		}
+		if days := e.Date.Sub(in.Date).Hours() / 24; days < -7 || days > 7 {
+			continue
+		}
+		if abs64(e.Amount-in.Amount)*10 <= e.Amount {
+			return e, true
+		}
+	}
+	return finance.Entry{}, false
+}
+
+func abs64(v int64) int64 {
+	if v < 0 {
+		return -v
+	}
+	return v
+}
+
+// saveRows saves the new rows and marks every decided id as seen (but the
+// conflicts, decided again next time), in one SQL transaction.
+func (s *Service) saveRows(rows []OFRow, r *OFItemSync) error {
+	var ins []db.TxInput
+	var seen []string
+	for _, row := range rows {
+		switch row.Status {
+		case OFNew, OFRecurrence:
+			ins = append(ins, row.row)
+			if row.Status == OFRecurrence {
+				r.Recurrence++
+			}
+		case OFDuplicate:
+			r.Duplicates++
+		case OFDiscarded:
+			r.Discarded++
+		default:
+			r.Skipped++
+		}
+		if !row.keepTrying {
+			seen = append(seen, row.ID)
+		}
+	}
+	if len(seen) == 0 && len(ins) == 0 {
+		return nil
+	}
+	if _, err := s.st.SaveOpenFinanceSync(ins, seen); err != nil {
+		return err
+	}
+	r.Imported = len(ins)
+	return nil
+}
+
+// ---------- background sync ----------
+
+// SyncAllOpenFinance syncs every ledger with connections (the daily job).
+func (a *App) SyncAllOpenFinance(ctx context.Context) (ledgers, imported int, err error) {
+	if a.OpenFinance == nil {
+		return 0, 0, nil
+	}
+	ids, err := a.db.OpenFinanceLedgers(ctx)
+	if err != nil {
+		return 0, 0, err
+	}
+	for _, id := range ids {
+		if ctx.Err() != nil {
+			return ledgers, imported, ctx.Err()
+		}
+		svc := New(a.db.Ledger(id).WithContext(ctx), a.loc).withClock(a.now).withFX(a.FX).withOF(a.OpenFinance)
+		res, serr := svc.SyncOpenFinance()
+		if serr != nil { // keep going: one ledger must not stop the others
+			err = errors.Join(err, fmt.Errorf("carteira %d: %w", id, serr))
+			continue
+		}
+		ledgers++
+		imported += res.Imported
+	}
+	return ledgers, imported, err
+}
+
+// KeepOpenFinanceSynced runs SyncAllOpenFinance a few minutes after start and
+// then every 12 hours (Pluggy refreshes Open Finance items about once a day).
+func (a *App) KeepOpenFinanceSynced(ctx context.Context, logf func(string, ...any)) {
+	wait := 5 * time.Minute
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+		wait = 12 * time.Hour
+		if n, imp, err := a.SyncAllOpenFinance(ctx); err != nil && ctx.Err() == nil {
+			logf("Open Finance: %v", err)
+		} else if imp > 0 {
+			logf("Open Finance: %d carteira(s), %d lançamento(s) importado(s)", n, imp)
+		}
+	}
+}
