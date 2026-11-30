@@ -68,7 +68,7 @@
         {{range $v.ByCategory}}{{if .Count}}<option value="{{.Name}}" {{if eq .Name $.F.Cat}}selected{{end}}>{{.Name}} ({{.Count}})</option>{{end}}{{end}}
       </select>
       <select name="ordem" aria-label="Ordenar" data-filter-order>
-        <option value="data" {{if eq $.F.Order "data"}}selected{{end}}>Por data</option>
+        <option value="data" {{if eq $.F.Order "data"}}selected{{end}}>Mais recentes</option>
         <option value="valor" {{if eq $.F.Order "valor"}}selected{{end}}>Maior valor</option>
         <option value="categoria" {{if eq $.F.Order "categoria"}}selected{{end}}>Por categoria</option>
       </select>

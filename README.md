@@ -73,7 +73,7 @@ sem essa chave o módulo não funciona. Depois, "Conectar banco" abre o widget d
   receitas) é opcional por conexão ("Incluir conta"), e ligá-la traz o histórico dela na hora. O Open Finance é uma ajuda,
   não o retrato completo: a pessoa pode ter contas em outros bancos;
 - a data inicial é opcional (sem ela, vem todo o histórico que o banco compartilha);
-- importa **sozinho, sem clique**: na hora em que o banco é conectado e depois a cada 12 horas pelo `serve` (há também
+- importa **sozinho, sem clique**: na hora em que o banco é conectado e depois a cada 3 horas pelo `serve`, inclusive as compras da fatura aberta (pendentes no cartão) (há também
   "Sincronizar agora" e a tool MCP `sync_open_finance`);
 - para tirar algo, apague o lançamento importado (ele não volta). A página "o que vem a seguir"
   (`/perfil/open-finance/{id}/revisar`, ou `preview_open_finance`) mostra o que a próxima sincronização traria, como

@@ -811,3 +811,37 @@ func TestOpenFinanceOrphanConnection(t *testing.T) {
 		t.Fatalf("unlink orphan: %v %v", err, f.deleted)
 	}
 }
+
+// A card purchase on the open fatura is PENDING at Pluggy: it comes in right
+// away, and once it posts (same id) it is not imported again.
+func TestOpenFinanceOpenFaturaPurchases(t *testing.T) {
+	s := newSvc(t)
+	f := newFakeOF()
+	s.SetOpenFinance(f)
+	f.addItem(s, "item-00000001")
+	f.accounts["item-00000001"] = []OFAccount{{ID: "card", Type: "CREDIT"}, {ID: "bank", Type: "BANK"}}
+	open := ofTx("p1", "2026-11-15", "DEBIT", 42, "Padaria hoje")
+	open.Status = "PENDING"
+	blocked := ofTx("b1", "2026-11-15", "DEBIT", -99, "Bloqueio")
+	blocked.Status = "PENDING"
+	f.txs["card"] = []OFTransaction{open}
+	f.txs["bank"] = []OFTransaction{blocked}
+	it, err := s.LinkOpenFinance("item-00000001", time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetOpenFinanceBank(it.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := s.SyncOpenFinance(); err != nil || res.Imported != 1 {
+		t.Fatalf("open fatura purchase: %+v %v", res, err)
+	}
+	f.txs["card"][0].Status = "POSTED"
+	if res, _ := s.SyncOpenFinance(); res.Imported != 0 {
+		t.Fatalf("posted again: %+v", res)
+	}
+	txs, _ := s.st.Transactions(d("2026-11-01"), d("2026-12-31"))
+	if len(txs) != 1 || txs[0].Description != "Padaria hoje" {
+		t.Fatalf("only the card purchase, once: %+v", txs)
+	}
+}

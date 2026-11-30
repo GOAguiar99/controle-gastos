@@ -20,6 +20,9 @@ const SourceOpenFinance = "openfinance"
 // ofExternalPrefix namespaces Pluggy transaction ids in transactions.external_id.
 const ofExternalPrefix = "pluggy:"
 
+// ofSyncEvery is how often the background job syncs every wallet.
+const ofSyncEvery = 3 * time.Hour
+
 // ofResync is how far back each sync looks again, for transactions the bank
 // posts late; the seen table keeps them from being imported twice.
 const ofResync = 30 * 24 * time.Hour
@@ -165,6 +168,17 @@ func (s *Service) DeleteOpenFinanceCredentials() error {
 	s.of, s.ofTried = nil, false
 	Audit("open_finance_credentials_deleted", "ledger_id", s.st.LedgerID())
 	return nil
+}
+
+// Detached returns a copy of the service whose database and Pluggy calls do
+// not stop when the web request ends (the person leaves the page, or the
+// response times out), bounded by its own timeout. For Open Finance syncs
+// started from the screen, which can take longer than a request.
+func (s *Service) Detached(timeout time.Duration) (*Service, context.CancelFunc) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(s.st.Context()), timeout)
+	c := *s
+	c.st = s.st.WithContext(ctx)
+	return &c, cancel
 }
 
 // ErrMessage is a user-facing message for an Open Finance error: the
@@ -515,7 +529,12 @@ func (s *Service) ofCandidate(a OFAccount, t OFTransaction, importFrom time.Time
 			date = addMonths(date, c.n-1)
 		}
 	}
-	if t.ID == "" || date.IsZero() || (!importFrom.IsZero() && date.Before(importFrom)) || !strings.EqualFold(t.Status, "POSTED") {
+	// a card purchase on the open fatura is PENDING until the bill closes: it
+	// is a real purchase, so it comes in now (the same id stays when it posts,
+	// so it is not imported twice). On the account, pending means blocked or
+	// scheduled money: it waits until it posts.
+	posted := strings.EqualFold(t.Status, "POSTED") || (credit && strings.EqualFold(t.Status, "PENDING"))
+	if t.ID == "" || date.IsZero() || (!importFrom.IsZero() && date.Before(importFrom)) || !posted {
 		c.ignore = true
 		return c
 	}
@@ -962,7 +981,8 @@ func (a *App) SyncAllOpenFinance(ctx context.Context) (ledgers, imported int, er
 }
 
 // KeepOpenFinanceSynced runs SyncAllOpenFinance a few minutes after start and
-// then every 12 hours (Pluggy refreshes Open Finance items about once a day).
+// then every 3 hours: new card purchases (open fatura included) show up the
+// same day the bank shares them.
 func (a *App) KeepOpenFinanceSynced(ctx context.Context, logf func(string, ...any)) {
 	wait := 5 * time.Minute
 	for {
@@ -971,7 +991,7 @@ func (a *App) KeepOpenFinanceSynced(ctx context.Context, logf func(string, ...an
 			return
 		case <-time.After(wait):
 		}
-		wait = 12 * time.Hour
+		wait = ofSyncEvery
 		if n, imp, err := a.SyncAllOpenFinance(ctx); err != nil && ctx.Err() == nil {
 			logf("Open Finance: %v", err)
 		} else if imp > 0 {
