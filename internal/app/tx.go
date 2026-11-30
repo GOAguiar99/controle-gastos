@@ -401,6 +401,17 @@ func (s *Service) UpdateTx(id int64, in TxIn) (finance.Entry, error) {
 	if err := s.st.UpdateTx(id, row); err != nil {
 		return old, err
 	}
+	// the user is the source of truth: a new category on a purchase that came
+	// from Open Finance is remembered for the merchant's next purchases
+	if old.Kind == finance.Expense && row.CategoryID != old.CategoryID {
+		if src, err := s.st.TxSource(id); err == nil && src == SourceOpenFinance {
+			if key := MerchantKey(row.Description); key != "" {
+				if err := s.st.SaveCategoryRule(key, strings.TrimSpace(row.Description), row.CategoryID); err != nil {
+					return old, err
+				}
+			}
+		}
+	}
 	return s.st.Tx(id)
 }
 

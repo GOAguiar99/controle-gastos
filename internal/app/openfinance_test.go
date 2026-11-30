@@ -534,3 +534,61 @@ func TestOpenFinanceCardsFirstAndDiscard(t *testing.T) {
 		t.Fatal("unknown connection")
 	}
 }
+
+// Category: the user's corrections win, then Pluggy's category, then history.
+func TestOpenFinanceCategoryPrecedence(t *testing.T) {
+	s := newSvc(t)
+	f := newFakeOF()
+	s.SetOpenFinance(f)
+	f.addItem(s, "item-00000001")
+	f.accounts["item-00000001"] = []OFAccount{{ID: "card", Type: "CREDIT"}}
+	book := func(id, date string) OFTransaction {
+		t := ofTx(id, date, "DEBIT", 40, "Livraria Cultura")
+		t.Category = "Bookstore"
+		return t
+	}
+	f.txs["card"] = []OFTransaction{book("b1", "2026-11-03")}
+	// history filed this merchant under Lazer; Pluggy says bookstore (Educação)
+	if _, err := s.AddTx(TxIn{Kind: finance.Expense, Date: d("2026-10-01"), Amount: 100, Category: CategoryRef{Name: "Lazer"}, Description: "Livraria Cultura", Payment: finance.Credit}); err != nil {
+		t.Fatal(err)
+	}
+	it, err := s.LinkOpenFinance("item-00000001", d("2026-11-01"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ImportOpenFinance(it.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	imported := func(desc string) finance.Entry {
+		txs, _ := s.st.Transactions(d("2026-11-01"), d("2026-12-31"))
+		var last finance.Entry
+		for _, e := range txs {
+			if e.Description == desc {
+				last = e
+			}
+		}
+		return last
+	}
+	e := imported("Livraria Cultura")
+	if e.Category != "Educação" {
+		t.Fatalf("Pluggy's category over history: %+v", e)
+	}
+	// the user edits it: from then on the merchant goes where the user said
+	if _, err := s.UpdateTx(e.ID, TxIn{Date: e.Date, Amount: e.Amount, Description: e.Description, Category: CategoryRef{Name: "Compras"}, Payment: finance.Credit}); err != nil {
+		t.Fatal(err)
+	}
+	f.txs["card"] = append(f.txs["card"], book("b2", "2026-11-10"))
+	if res, err := s.SyncOpenFinance(); err != nil || res.Imported != 1 {
+		t.Fatalf("sync: %+v %v", res, err)
+	}
+	txs, _ := s.st.Transactions(d("2026-11-01"), d("2026-12-31"))
+	for _, e := range txs {
+		if e.Description == "Livraria Cultura" && e.Category != "Compras" {
+			t.Fatalf("after the user's correction: %+v", e)
+		}
+	}
+	// and the first one keeps what the user chose (a sync never rewrites it)
+	if got, _ := s.st.Tx(e.ID); got.Category != "Compras" {
+		t.Fatalf("edited row: %+v", got)
+	}
+}

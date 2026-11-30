@@ -637,14 +637,21 @@ func (s *Service) decide(cands []ofCand) ([]OFRow, error) {
 			rows = append(rows, r)
 			continue
 		}
+		// category: what the user taught (a correction) always wins; then
+		// Pluggy's category, usually sharper than history; then the latest
+		// purchase with the same description; else Outros
 		in := c.tx
 		in.Category = CategoryRef{Name: "Outros", Create: true}
-		if g, ok := guess(c.tx.Description); ok && in.Kind == finance.Expense {
-			in.Category = CategoryRef{ID: g.ID}
-			r.Category = g.Name
-		} else if pc, ok := s.pluggyCategory(in.Kind, c.category); ok {
-			in.Category = CategoryRef{ID: pc.ID}
-			r.Category = pc.Name
+		g, guessed := guess(c.tx.Description)
+		guessed = guessed && in.Kind == finance.Expense
+		pc, mapped := s.pluggyCategory(in.Kind, c.category)
+		switch {
+		case guessed && strings.HasPrefix(g.From, "memória:"):
+			in.Category, r.Category = CategoryRef{ID: g.ID}, g.Name
+		case mapped:
+			in.Category, r.Category = CategoryRef{ID: pc.ID}, pc.Name
+		case guessed:
+			in.Category, r.Category = CategoryRef{ID: g.ID}, g.Name
 		}
 		if r.Category == "" {
 			r.Category = "Outros"
