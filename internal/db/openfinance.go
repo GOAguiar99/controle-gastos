@@ -16,7 +16,6 @@ type OpenFinanceItem struct {
 	Status     string
 	ImportFrom time.Time // zero = all history
 	CreatedAt  time.Time
-	Confirmed  bool      // first import approved
 	SyncedAt   time.Time // zero = never synced
 	SyncError  string
 	RetryFrom  time.Time // oldest transaction left out by a conflict (zero = none)
@@ -25,12 +24,12 @@ type OpenFinanceItem struct {
 	BankEnabled bool
 }
 
-const ofItemCols = `id, item_id, connector, status, import_from, created_at, synced_at, sync_error, confirmed_at IS NOT NULL, retry_from, bank_enabled`
+const ofItemCols = `id, item_id, connector, status, import_from, created_at, synced_at, sync_error, retry_from, bank_enabled`
 
 func scanOFItem(r pgx.Row) (OpenFinanceItem, error) {
 	var it OpenFinanceItem
 	var synced, from, retry *time.Time
-	err := r.Scan(&it.ID, &it.ItemID, &it.Connector, &it.Status, &from, &it.CreatedAt, &synced, &it.SyncError, &it.Confirmed, &retry, &it.BankEnabled)
+	err := r.Scan(&it.ID, &it.ItemID, &it.Connector, &it.Status, &from, &it.CreatedAt, &synced, &it.SyncError, &retry, &it.BankEnabled)
 	if retry != nil {
 		it.RetryFrom = *retry
 	}
@@ -134,18 +133,12 @@ func nullDate(t time.Time) any {
 }
 
 // SetOpenFinanceBank turns importing the bank accounts on or off. Turning it
-// on asks for a new review (the account's history comes in) before any
-// automatic sync.
+// on makes the next sync read the whole history again (the account's).
 func (s *Store) SetOpenFinanceBank(id int64, on bool) error {
 	if on {
-		return s.exec(`UPDATE open_finance_items SET bank_enabled = true, confirmed_at = NULL, synced_at = NULL WHERE id = $1 AND NOT bank_enabled`, id)
+		return s.exec(`UPDATE open_finance_items SET bank_enabled = true, synced_at = NULL WHERE id = $1 AND NOT bank_enabled`, id)
 	}
 	return s.exec(`UPDATE open_finance_items SET bank_enabled = false WHERE id = $1`, id)
-}
-
-// ConfirmOpenFinanceItem records that the first import of item id was approved.
-func (s *Store) ConfirmOpenFinanceItem(id int64) error {
-	return s.exec(`UPDATE open_finance_items SET confirmed_at = coalesce(confirmed_at, now()) WHERE id = $1`, id)
 }
 
 // SaveOpenFinanceSync inserts the imported transactions and marks every id

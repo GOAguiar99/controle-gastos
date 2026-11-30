@@ -236,7 +236,7 @@
 <article class="card" id="revisar">
   <div class="card-head"><h2>Revisar importação · {{or .Item.Connector "Banco"}}</h2><a class="link" href="/perfil/open-finance">voltar</a></div>
   <p><b>{{.New}}</b> novo(s){{if .NewTotal}} ({{brl .NewTotal}} em gastos){{end}} · <b>{{.Recurrence}}</b> confirmando recorrências · <b>{{.Duplicates}}</b> já lançado(s) · <b>{{.Skipped}}</b> que não entram.</p>
-  <p class="hint">Nada foi gravado ainda. Marque <b>Desconsiderar</b> no que não deve entrar (um pix pequeno, um repasse): essas linhas nunca entram, nem nas próximas sincronizações. Apagar depois um lançamento importado tem o mesmo efeito. Ao importar, a conexão passa a sincronizar sozinha.</p>
+  <p class="hint">Isto é o que a próxima sincronização vai trazer (ela roda sozinha todo dia). Marque <b>Desconsiderar</b> no que não deve entrar (um pix pequeno, um repasse) e importe agora: essas linhas nunca entram. Apagar um lançamento já importado tem o mesmo efeito.</p>
   {{if .Rows}}
   <div class="card-actions of-bulk" id="of-bulk" hidden>
     <label class="inline-form tight">Desconsiderar pix e transferências da conta até R$ <input type="text" inputmode="decimal" id="of-bulk-max" value="50" size="6"></label>
@@ -268,7 +268,7 @@
 <section class="two-col">
   <article class="card" id="open-finance">
     <div class="card-head"><h2>Bancos conectados</h2></div>
-    <p class="hint">O Open Finance é uma ajuda, não o retrato completo: por padrão só entram as <b>compras do cartão</b>, o dado mais confiável. A conta (pix, débito, boletos, receitas) é opcional, por conexão, porque muita coisa ali é transferência entre contas suas ou investimento, e você pode ter contas em outros bancos. Os lançamentos entram sozinhos duas vezes por dia, já com a categoria usada antes para o mesmo estabelecimento.</p>
+    <p class="hint">O Open Finance é uma ajuda, não o retrato completo: por padrão só entram as <b>compras do cartão</b>, o dado mais confiável. A conta (pix, débito, boletos, receitas) é opcional, por conexão, porque muita coisa ali é transferência entre contas suas ou investimento, e você pode ter contas em outros bancos. Os lançamentos entram sozinhos, sem precisar clicar: na hora em que você conecta e depois a cada 12 horas. Se a categoria de algo estiver errada, troque: o app passa a usar a sua escolha para aquele estabelecimento.</p>
     {{if .OFItems}}
     <table class="grid compact">
       <thead><tr><th>Banco</th><th>Desde</th><th>Última sincronização</th><th></th></tr></thead>
@@ -277,9 +277,9 @@
         <tr>
           <td>{{or .Connector "Banco"}}<br><span class="muted">{{if .BankEnabled}}cartão e conta{{else}}só cartão{{end}}</span>{{if .SyncError}}<br><span class="warn-text">{{.SyncError}}</span>{{else if and .Status (ne .Status "UPDATED") (ne .Status "UPDATING")}}<br><span class="muted">situação: {{.Status}}</span>{{end}}</td>
           <td>{{if isZeroTime .ImportFrom}}todo o histórico{{else}}{{dmy .ImportFrom}}{{end}}</td>
-          <td>{{if not .Confirmed}}<a class="btn small primary" href="/perfil/open-finance/{{.ID}}/revisar">Revisar e importar</a>{{else if isZeroTime .SyncedAt}}—{{else}}<span title="{{dmy .SyncedAt}}">{{ago .SyncedAt $.Now}}</span>{{end}}</td>
+          <td>{{if isZeroTime .SyncedAt}}—{{else}}<span title="{{dmy .SyncedAt}}">{{ago .SyncedAt $.Now}}</span>{{end}}<br><a class="link" href="/perfil/open-finance/{{.ID}}/revisar">o que vem a seguir</a></td>
           <td class="actions">
-            <form method="post" action="/config/open-finance/{{.ID}}/conta" class="inline-form tight"{{if not .BankEnabled}} data-confirm="Importar também a conta (pix, débito, boletos, receitas)? Você revisa o histórico dela antes de qualquer coisa entrar."{{end}}><input type="hidden" name="on" value="{{if .BankEnabled}}0{{else}}1{{end}}"><button class="btn small ghost">{{if .BankEnabled}}Só cartão{{else}}Incluir conta{{end}}</button></form>
+            <form method="post" action="/config/open-finance/{{.ID}}/conta" class="inline-form tight"{{if not .BankEnabled}} data-confirm="Importar também a conta (pix, débito, boletos, receitas)? O histórico dela entra agora; investimentos e transferências entre contas suas ficam de fora."{{end}}><input type="hidden" name="on" value="{{if .BankEnabled}}0{{else}}1{{end}}"><button class="btn small ghost">{{if .BankEnabled}}Só cartão{{else}}Incluir conta{{end}}</button></form>
             <button type="button" class="btn small ghost" data-of-renew="{{.ID}}" data-of-item="{{.ItemID}}">Renovar acesso</button>
             <form method="post" action="/config/open-finance/{{.ID}}/remover" class="inline-form tight" data-confirm="Desconectar este banco? O app deixa de receber os lançamentos; os já importados ficam."><button class="btn small ghost">Desconectar</button></form>
           </td>
@@ -296,7 +296,7 @@
       <p class="hint" id="of-status" role="status"></p>
       {{if .OFSandbox}}<p class="hint">Modo de desenvolvimento: a janela mostra só <b>MeuPluggy</b> (seus bancos de verdade) e <b>Fluxo Open Finance</b> (banco de testes). No de testes, use o CPF <code>761.092.776-73</code>; o seu CPF não funciona lá.</p>{{end}}
     </form>
-    <p class="hint">Sem data, o app traz todo o histórico que o banco compartilha (em geral, 12 meses). Nada é gravado antes de você revisar: o que já está no app (mesmo valor, até 3 dias de diferença, ou a mesma parcela) não é repetido, e pagamentos de contas recorrentes confirmam a recorrência prevista.</p>
+    <p class="hint">Sem data, o app traz todo o histórico que o banco compartilha (em geral, 12 meses). Tudo entra na hora, sem precisar revisar: o que já está no app (mesmo valor, até 3 dias de diferença, ou a mesma parcela) não é repetido, e pagamentos de contas recorrentes confirmam a recorrência prevista.</p>
   </article>
   <article class="card mcp-help-card">
     <div class="card-head"><h2>Como funciona</h2></div>
@@ -304,7 +304,7 @@
       <li>O botão abre a janela da <b>Pluggy</b>, empresa autorizada que faz a ponte com o Open Finance do Banco Central. Você escolhe o banco (ou o <b>Meu Pluggy</b>, se já conectou seus bancos lá) e autoriza no app do banco.</li>
       <li>O app só <b>lê</b> contas e transações: não faz pagamentos nem transferências. A Pluggy guarda o consentimento; este app guarda só o identificador da conexão.</li>
       <li>Por padrão só o <b>cartão</b> entra. Com "Incluir conta", entram também pix, débitos, boletos e receitas, menos: o pagamento da fatura (as compras do cartão já entram uma a uma), transferências entre contas suas e aplicações e resgates de investimentos (o dinheiro continua seu: atualize o caixa).</li>
-      <li>Pendentes entram quando confirmados. Na revisão você desconsidera o que quiser.</li>
+      <li>Pendentes entram quando confirmados. Para tirar algo, apague o lançamento: ele não volta.</li>
       <li>Para parar, clique em <b>Desconectar</b>: a conexão é apagada aqui e na Pluggy. Você também pode revogar o consentimento no app do seu banco.</li>
     </ol>
   </article>

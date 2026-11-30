@@ -56,15 +56,15 @@ Com `PLUGGY_CLIENT_ID` e `PLUGGY_CLIENT_SECRET` definidos, o Perfil ganha a aba 
 os bancos que já conectou em meu.pluggy.ai) e autoriza no app do banco. A partir daí:
 
 - por padrão só entram as **compras do cartão** (o dado mais confiável); a conta corrente (pix, débito, boletos,
-  receitas) é opcional por conexão ("Incluir conta"), e ligá-la pede uma nova revisão. O Open Finance é uma ajuda,
+  receitas) é opcional por conexão ("Incluir conta"), e ligá-la traz o histórico dela na hora. O Open Finance é uma ajuda,
   não o retrato completo: a pessoa pode ter contas em outros bancos;
 - a data inicial é opcional (sem ela, vem todo o histórico que o banco compartilha);
-- nada é gravado antes da **revisão** da primeira importação (`/perfil/open-finance/{id}/revisar` ou as tools
-  `preview_open_finance` + `import_open_finance`): cada transação aparece como novo, confirma recorrência, já lançado
-  ou não entra; cada linha pode ser **desconsiderada** (nunca entra, nem depois; há um atalho para marcar pix e
-  transferências da conta até um valor), e apagar um lançamento importado tem o mesmo efeito; só depois de importar
-  a conexão passa a sincronizar sozinha;
-- o `serve` sincroniza duas vezes por dia (e há "Sincronizar agora" e a tool MCP `sync_open_finance`);
+- importa **sozinho, sem clique**: na hora em que o banco é conectado e depois a cada 12 horas pelo `serve` (há também
+  "Sincronizar agora" e a tool MCP `sync_open_finance`);
+- para tirar algo, apague o lançamento importado (ele não volta). A página "o que vem a seguir"
+  (`/perfil/open-finance/{id}/revisar`, ou `preview_open_finance`) mostra o que a próxima sincronização traria, como
+  novo, confirma recorrência, já lançado ou não entra, e permite **desconsiderar** linhas antes (há um atalho para
+  marcar pix e transferências da conta até um valor);
 - cada transação confirmada vira um lançamento (`source = 'openfinance'`, `external_id = 'pluggy:<id>'`), com a
   categoria da memória/histórico do estabelecimento, senão Outros; conta → débito/pix/boleto/receita, cartão → crédito
   (no único cartão ativo, se houver um);

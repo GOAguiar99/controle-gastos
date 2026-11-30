@@ -48,10 +48,6 @@ func TestOpenFinanceTools(t *testing.T) {
 	var ok okOut
 	call(t, cs, "set_open_finance_bank", map[string]any{"id": it.ID, "enabled": true}, &ok, false)
 	var res ofSyncOut
-	call(t, cs, "sync_open_finance", nil, &res, false)
-	if res.Imported != 0 || len(res.Items) != 1 || !res.Items[0].Waiting {
-		t.Fatalf("sync before review: %+v", res)
-	}
 	var p ofPreviewOut
 	call(t, cs, "preview_open_finance", map[string]any{"id": it.ID}, &p, false)
 	if p.New != 1 || p.Skipped != 1 || len(p.Rows) != 2 || p.Bank != "Inter" || p.Rows[0].ID == "" || p.Rows[0].Account != "conta" {
@@ -67,7 +63,7 @@ func TestOpenFinanceTools(t *testing.T) {
 		t.Fatalf("again: %+v", res)
 	}
 	call(t, cs, "list_open_finance", nil, &list, false)
-	if !list.Enabled || len(list.Items) != 1 || list.Items[0].SyncedAt == "" || list.Items[0].ImportFrom != "2026-11-01" || !list.Items[0].Reviewed || !list.Items[0].BankAccount {
+	if !list.Enabled || len(list.Items) != 1 || list.Items[0].SyncedAt == "" || list.Items[0].ImportFrom != "2026-11-01" || !list.Items[0].BankAccount {
 		t.Fatalf("list: %+v", list)
 	}
 }

@@ -28,6 +28,16 @@ func errOFOff() error {
 	return invalid("Open Finance não está configurado neste servidor (defina PLUGGY_CLIENT_ID e PLUGGY_CLIENT_SECRET)")
 }
 
+// ErrMessage is a user-facing message for an Open Finance error: the
+// validation message, or a generic one for a failure reaching the bank.
+func ErrMessage(err error) string {
+	var v *ValidationError
+	if errors.As(err, &v) {
+		return v.Msg
+	}
+	return "não foi possível falar com o banco agora"
+}
+
 // OpenFinanceEnabled reports whether this server can connect banks.
 func (s *Service) OpenFinanceEnabled() bool { return s.of != nil }
 
@@ -56,8 +66,8 @@ var reItemID = regexp.MustCompile(`^[A-Za-z0-9-]{8,64}$`)
 // LinkOpenFinance saves the bank connection the widget just created. The
 // item must carry this ledger's clientUserId: an item id copied from another
 // account is refused. Transactions before importFrom are never imported
-// (zero: all the history the bank shares). Nothing is imported until the
-// user reviews the first import (PreviewOpenFinance, ImportOpenFinance).
+// (zero: all the history the bank shares). From then on the connection
+// imports on its own (the web runs the first sync right away).
 func (s *Service) LinkOpenFinance(itemID string, importFrom time.Time) (db.OpenFinanceItem, error) {
 	if s.of == nil {
 		return db.OpenFinanceItem{}, errOFOff()
@@ -152,7 +162,7 @@ type OFPreview struct {
 
 // SetOpenFinanceBank turns importing a connection's bank accounts (pix,
 // débito, boletos, receitas) on or off; cards are always imported. Turning it
-// on asks for a new review before anything else is imported.
+// on brings the account's history in on the next sync.
 func (s *Service) SetOpenFinanceBank(id int64, on bool) error {
 	if _, err := s.st.OpenFinanceItem(id); err != nil {
 		return notFound(err, "conexão")
@@ -170,11 +180,10 @@ type OFItemSync struct {
 	Connector  string
 	Status     string
 	Imported   int
-	Recurrence int  // of Imported: confirmed recurrence occurrences
-	Skipped    int  // pending, card bill payments, transfers between own accounts, refunds
-	Duplicates int  // already in the app, entered by hand or from a statement
-	Discarded  int  // left out by the user in the review
-	Waiting    bool // first import not reviewed yet: nothing was imported
+	Recurrence int // of Imported: confirmed recurrence occurrences
+	Skipped    int // pending, card bill payments, transfers between own accounts, refunds
+	Duplicates int // already in the app, entered by hand or from a statement
+	Discarded  int // left out by the user (ImportOpenFinance exclude)
 	Error      string
 }
 
@@ -217,8 +226,7 @@ func (s *Service) PreviewOpenFinance(id int64) (OFPreview, error) {
 	return p, nil
 }
 
-// ImportOpenFinance imports a connection now; the first call approves it
-// for the automatic syncs. exclude lists row IDs (OFRow.ID) the user left
+// ImportOpenFinance imports one connection now. exclude lists row IDs (OFRow.ID) the user left
 // out: they are never imported, now or later (deleting an imported
 // transaction has the same effect).
 func (s *Service) ImportOpenFinance(id int64, exclude []string) (OFItemSync, error) {
@@ -237,17 +245,10 @@ func (s *Service) ImportOpenFinance(id int64, exclude []string) (OFItemSync, err
 	if r.Error != "" {
 		return r, invalid("%s", r.Error)
 	}
-	if !it.Confirmed {
-		if err := s.st.ConfirmOpenFinanceItem(id); err != nil {
-			return r, err
-		}
-		Audit("open_finance_confirmed", "ledger_id", s.st.LedgerID(), "item", id)
-	}
 	return r, nil
 }
 
-// SyncOpenFinance brings the new transactions of every approved connection;
-// one whose first import was not reviewed yet is reported as waiting.
+// SyncOpenFinance brings the new transactions of every connection.
 func (s *Service) SyncOpenFinance() (OFSync, error) {
 	if s.of == nil {
 		return OFSync{}, errOFOff()
@@ -258,10 +259,6 @@ func (s *Service) SyncOpenFinance() (OFSync, error) {
 	}
 	var out OFSync
 	for _, it := range items {
-		if !it.Confirmed {
-			out.Items = append(out.Items, OFItemSync{ID: it.ID, Connector: it.Connector, Status: it.Status, Waiting: true})
-			continue
-		}
 		r := s.syncItem(it, nil)
 		out.Items = append(out.Items, r)
 		out.Imported += r.Imported
@@ -312,7 +309,7 @@ func (s *Service) ofRows(it db.OpenFinanceItem) (status string, rows []OFRow, er
 		return "", nil, invalid("esta conexão não pertence mais a esta carteira")
 	}
 	from := it.ImportFrom
-	if !it.SyncedAt.IsZero() && it.Confirmed {
+	if !it.SyncedAt.IsZero() {
 		if f := finance.DateOnly(it.SyncedAt.Add(-ofResync).In(s.loc)); f.After(from) {
 			from = f
 		}
