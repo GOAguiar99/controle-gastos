@@ -866,7 +866,21 @@ func cmpPrefix(sep, v string) string {
 
 func occKey(e finance.Entry) string { return fmt.Sprint(e.RecurrenceID, "/", e.OccMonth) }
 
+// ofSameMerchantWindow: the bank's purchase date and the date on the fatura
+// (or typed by hand) can be several days apart (a cleaning service charged
+// 4 days after it was booked); with the same merchant, that is still the same
+// purchase.
+const ofSameMerchantWindow = 7
+
+// ofSameTx finds the transaction already in the app that c repeats: the same
+// parcel, or the same kind and value (credit or not) at most ofWindow days
+// apart — ofSameMerchantWindow for the same merchant. Among several (a R$ 28
+// parking almost every day), the closest date wins, so each one keeps its own
+// twin.
 func ofSameTx(existing []finance.Entry, c ofCand, used, mine map[int64]bool) (finance.Entry, bool) {
+	merchant := firstWord(descKey(ofMerchant(c.tx.Description)))
+	var best finance.Entry
+	bestDays := -1.0
 	for _, e := range existing {
 		if used[e.ID] || mine[e.ID] || e.Projected || e.StatementRest || e.ID == 0 || e.Kind != c.tx.Kind {
 			continue
@@ -880,11 +894,16 @@ func ofSameTx(existing []finance.Entry, c ofCand, used, mine map[int64]bool) (fi
 		if e.Amount != c.tx.Amount || (e.Payment == finance.Credit) != (c.tx.Payment == finance.Credit) {
 			continue
 		}
-		if days := e.Date.Sub(c.tx.Date).Hours() / 24; days >= -ofWindow && days <= ofWindow {
-			return e, true
+		days := math.Abs(e.Date.Sub(c.tx.Date).Hours() / 24)
+		window := float64(ofWindow)
+		if merchant != "" && firstWord(descKey(e.Description)) == merchant {
+			window = ofSameMerchantWindow
+		}
+		if days <= window && (bestDays < 0 || days < bestDays) {
+			best, bestDays = e, days
 		}
 	}
-	return finance.Entry{}, false
+	return best, bestDays >= 0
 }
 
 // ofLooseBill finds a whole fatura of this card entered as one expense (no
