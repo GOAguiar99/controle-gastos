@@ -51,9 +51,11 @@ que clientes conectados antes de um deploy não quebrem.
 
 ## Open Finance (Pluggy)
 
-Com `PLUGGY_CLIENT_ID` e `PLUGGY_CLIENT_SECRET` definidos, o Perfil ganha a aba **Open Finance**: o botão
-"Conectar banco" abre o widget da Pluggy, a pessoa escolhe o banco (ou o conector **Meu Pluggy**, para trazer
-os bancos que já conectou em meu.pluggy.ai) e autoriza no app do banco. A partir daí:
+O módulo é **por pessoa**: o admin libera em `/admin` (coluna Open Finance) e a pessoa cadastra a **própria** conta
+Pluggy em Perfil → Open Finance (client id e secret da aplicação do Meu Pluggy dela, em dashboard.pluggy.ai). Nada
+passa pela conta de quem opera o servidor. O secret é cifrado (AES-256-GCM) com `APP_DATA_KEY` e nunca volta à tela;
+sem essa chave o módulo não funciona. Depois, "Conectar banco" abre o widget da Pluggy, a pessoa escolhe o conector
+**Meu Pluggy** (ou um banco, se a conta dela permitir) e autoriza. A partir daí:
 
 - por padrão só entram as **compras do cartão** (o dado mais confiável); a conta corrente (pix, débito, boletos,
   receitas) é opcional por conexão ("Incluir conta"), e ligá-la traz o histórico dela na hora. O Open Finance é uma ajuda,
@@ -123,7 +125,7 @@ Variáveis de ambiente:
 | `DATABASE_URL` | — | conexão PostgreSQL (papel comum, sem superuser/BYPASSRLS) |
 | `ADDR` | `:8080` | endereço HTTP |
 | `APP_TZ` | `America/Sao_Paulo` | fuso usado para "hoje" |
-| `PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET` | — | credenciais da Pluggy ([dashboard.pluggy.ai](https://dashboard.pluggy.ai)); liga a aba Perfil → Open Finance. Vazio = desligado |
+| `APP_DATA_KEY` | — | chave (64 hex: `openssl rand -hex 32`) que cifra no banco as credenciais Pluggy de cada carteira; sem ela, o Open Finance fica indisponível. Trocar a chave invalida as credenciais salvas |
 | `METRICS_ADDR` | — | endereço das métricas Prometheus (`/metrics`), só loopback, ex.: `127.0.0.1:9091`; vazio = desligado |
 | `APP_INSECURE_NO_AUTH` | — | `1` liga o login de desenvolvimento (recusado fora de localhost) |
 

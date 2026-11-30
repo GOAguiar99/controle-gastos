@@ -24,8 +24,123 @@ const ofExternalPrefix = "pluggy:"
 // posts late; the seen table keeps them from being imported twice.
 const ofResync = 30 * 24 * time.Hour
 
-func errOFOff() error {
-	return invalid("Open Finance não está configurado neste servidor (defina PLUGGY_CLIENT_ID e PLUGGY_CLIENT_SECRET)")
+// errOFOff says why Open Finance can't be used by this wallet now.
+func (s *Service) errOFOff() error {
+	if !s.ofAllowed {
+		return invalid("o Open Finance não está liberado para a sua conta: peça ao administrador")
+	}
+	return invalid("cadastre a sua conta Pluggy (client id e secret do Meu Pluggy) em Perfil → Open Finance")
+}
+
+// client is the wallet's Pluggy client, built from its own credentials the
+// first time it is needed (nil: module not allowed, or no credentials yet).
+func (s *Service) client() OpenFinance {
+	if s.ofTried {
+		return s.of
+	}
+	s.ofTried = true
+	if !s.ofAllowed || s.ofFactory == nil || s.sealer == nil {
+		return nil
+	}
+	c, ok, err := s.st.OpenFinanceCredentials()
+	if err != nil || !ok {
+		return nil
+	}
+	secret, err := s.sealer.Open(c.SecretEnc)
+	if err != nil {
+		Audit("open_finance_secret_unreadable", "ledger_id", s.st.LedgerID())
+		return nil
+	}
+	s.of = s.ofFactory(c.ClientID, secret)
+	return s.of
+}
+
+// OpenFinanceAllowed reports whether an admin turned the module on for the
+// acting user (the tab shows; credentials may still be missing).
+func (s *Service) OpenFinanceAllowed() bool { return s.ofAllowed }
+
+// OFAccountInfo is what the screen shows of the wallet's Pluggy account:
+// never the secret.
+type OFAccountInfo struct {
+	Configured bool
+	ClientHint string // last 4 characters of the client id
+	UpdatedAt  time.Time
+}
+
+func (s *Service) OpenFinanceAccount() (OFAccountInfo, error) {
+	c, ok, err := s.st.OpenFinanceCredentials()
+	if err != nil || !ok {
+		return OFAccountInfo{}, err
+	}
+	hint := c.ClientID
+	if len(hint) > 4 {
+		hint = hint[len(hint)-4:]
+	}
+	return OFAccountInfo{Configured: true, ClientHint: hint, UpdatedAt: c.UpdatedAt}, nil
+}
+
+var reClientID = regexp.MustCompile(`^[A-Za-z0-9-]{8,64}$`)
+
+// SaveOpenFinanceCredentials stores the wallet's own Pluggy account (the
+// application of its Meu Pluggy), after Pluggy accepts it. The secret is
+// sealed with the server key and never shown again.
+func (s *Service) SaveOpenFinanceCredentials(clientID, secret string) error {
+	if !s.ofAllowed {
+		return s.errOFOff()
+	}
+	if s.sealer == nil || s.ofFactory == nil {
+		return invalid("o servidor ainda não tem a chave para guardar credenciais (APP_DATA_KEY): avise o administrador")
+	}
+	clientID, secret = strings.TrimSpace(clientID), strings.TrimSpace(secret)
+	if !reClientID.MatchString(clientID) {
+		return invalid("client id inválido: copie o da sua aplicação em dashboard.pluggy.ai")
+	}
+	if secret == "" || len(secret) > 200 {
+		return invalid("client secret inválido")
+	}
+	old, had, err := s.st.OpenFinanceCredentials()
+	if err != nil {
+		return err
+	}
+	if had && old.ClientID != clientID {
+		items, err := s.st.OpenFinanceItems()
+		if err != nil {
+			return err
+		}
+		if len(items) > 0 {
+			return invalid("desconecte os bancos antes de trocar de conta Pluggy: as conexões pertencem à conta atual")
+		}
+	}
+	if err := s.ofFactory(clientID, secret).Verify(s.st.Context()); err != nil {
+		return err
+	}
+	if err := s.st.SaveOpenFinanceCredentials(clientID, s.sealer.Seal(secret)); err != nil {
+		return err
+	}
+	s.of, s.ofTried = nil, false
+	Audit("open_finance_credentials_saved", "ledger_id", s.st.LedgerID())
+	return nil
+}
+
+// DeleteOpenFinanceCredentials removes the wallet's Pluggy account; the banks
+// must be disconnected first.
+func (s *Service) DeleteOpenFinanceCredentials() error {
+	if !s.ofAllowed {
+		return s.errOFOff()
+	}
+	items, err := s.st.OpenFinanceItems()
+	if err != nil {
+		return err
+	}
+	if len(items) > 0 {
+		return invalid("desconecte os bancos antes de remover a conta Pluggy")
+	}
+	if err := s.st.DeleteOpenFinanceCredentials(); err != nil {
+		return err
+	}
+	s.of, s.ofTried = nil, false
+	Audit("open_finance_credentials_deleted", "ledger_id", s.st.LedgerID())
+	return nil
 }
 
 // ErrMessage is a user-facing message for an Open Finance error: the
@@ -38,8 +153,9 @@ func ErrMessage(err error) string {
 	return "não foi possível falar com o banco agora"
 }
 
-// OpenFinanceEnabled reports whether this server can connect banks.
-func (s *Service) OpenFinanceEnabled() bool { return s.of != nil }
+// OpenFinanceEnabled reports whether this wallet can use Open Finance now:
+// allowed for the user and with its own Pluggy account saved.
+func (s *Service) OpenFinanceEnabled() bool { return s.client() != nil }
 
 func (s *Service) OpenFinanceItems() ([]db.OpenFinanceItem, error) { return s.st.OpenFinanceItems() }
 
@@ -47,8 +163,8 @@ func (s *Service) OpenFinanceItems() ([]db.OpenFinanceItem, error) { return s.st
 // Connect widget opens with. id = 0 connects a new bank; an item of this
 // ledger reopens it to renew its consent or credentials.
 func (s *Service) OpenFinanceConnectToken(id int64) (string, error) {
-	if s.of == nil {
-		return "", errOFOff()
+	if s.client() == nil {
+		return "", s.errOFOff()
 	}
 	itemID := ""
 	if id != 0 {
@@ -69,8 +185,8 @@ var reItemID = regexp.MustCompile(`^[A-Za-z0-9-]{8,64}$`)
 // (zero: all the history the bank shares). From then on the connection
 // imports on its own (the web runs the first sync right away).
 func (s *Service) LinkOpenFinance(itemID string, importFrom time.Time) (db.OpenFinanceItem, error) {
-	if s.of == nil {
-		return db.OpenFinanceItem{}, errOFOff()
+	if s.client() == nil {
+		return db.OpenFinanceItem{}, s.errOFOff()
 	}
 	itemID = strings.TrimSpace(itemID)
 	if !reItemID.MatchString(itemID) {
@@ -114,7 +230,7 @@ func (s *Service) UnlinkOpenFinance(id int64) error {
 		return err
 	}
 	Audit("open_finance_unlinked", "ledger_id", s.st.LedgerID(), "item", id)
-	if s.of != nil {
+	if s.client() != nil {
 		if err := s.of.DeleteItem(s.st.Context(), it.ItemID); err != nil {
 			var he *httpError
 			if !errors.As(err, &he) || he.status != http.StatusNotFound {
@@ -195,8 +311,8 @@ type OFSync struct {
 // PreviewOpenFinance fetches a connection's transactions and tells, without
 // saving, what importing them would do.
 func (s *Service) PreviewOpenFinance(id int64) (OFPreview, error) {
-	if s.of == nil {
-		return OFPreview{}, errOFOff()
+	if s.client() == nil {
+		return OFPreview{}, s.errOFOff()
 	}
 	it, err := s.st.OpenFinanceItem(id)
 	if err != nil {
@@ -230,8 +346,8 @@ func (s *Service) PreviewOpenFinance(id int64) (OFPreview, error) {
 // out: they are never imported, now or later (deleting an imported
 // transaction has the same effect).
 func (s *Service) ImportOpenFinance(id int64, exclude []string) (OFItemSync, error) {
-	if s.of == nil {
-		return OFItemSync{}, errOFOff()
+	if s.client() == nil {
+		return OFItemSync{}, s.errOFOff()
 	}
 	it, err := s.st.OpenFinanceItem(id)
 	if err != nil {
@@ -250,8 +366,8 @@ func (s *Service) ImportOpenFinance(id int64, exclude []string) (OFItemSync, err
 
 // SyncOpenFinance brings the new transactions of every connection.
 func (s *Service) SyncOpenFinance() (OFSync, error) {
-	if s.of == nil {
-		return OFSync{}, errOFOff()
+	if s.client() == nil {
+		return OFSync{}, s.errOFOff()
 	}
 	items, err := s.st.OpenFinanceItems()
 	if err != nil {
@@ -777,7 +893,7 @@ func (s *Service) saveRows(rows []OFRow, r *OFItemSync) error {
 
 // SyncAllOpenFinance syncs every ledger with connections (the daily job).
 func (a *App) SyncAllOpenFinance(ctx context.Context) (ledgers, imported int, err error) {
-	if a.OpenFinance == nil {
+	if a.Sealer == nil {
 		return 0, 0, nil
 	}
 	ids, err := a.db.OpenFinanceLedgers(ctx)
@@ -788,7 +904,20 @@ func (a *App) SyncAllOpenFinance(ctx context.Context) (ledgers, imported int, er
 		if ctx.Err() != nil {
 			return ledgers, imported, ctx.Err()
 		}
-		svc := New(a.db.Ledger(id).WithContext(ctx), a.loc).withClock(a.now).withFX(a.FX).withOF(a.OpenFinance)
+		st := a.db.Ledger(id).WithContext(ctx)
+		creds, ok, cerr := st.OpenFinanceCredentials()
+		if cerr != nil {
+			err = errors.Join(err, fmt.Errorf("carteira %d: %w", id, cerr))
+			continue
+		}
+		if !ok {
+			continue
+		}
+		// the person who saved the credentials must still have the module
+		if u, uerr := a.db.User(ctx, creds.CreatedBy); uerr != nil || !u.OpenFinance || u.Suspended {
+			continue
+		}
+		svc := New(st, a.loc).withClock(a.now).withFX(a.FX).withOF(true, a.openFinanceClient, a.Sealer)
 		res, serr := svc.SyncOpenFinance()
 		if serr != nil { // keep going: one ledger must not stop the others
 			err = errors.Join(err, fmt.Errorf("carteira %d: %w", id, serr))

@@ -3,6 +3,8 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -14,7 +16,8 @@ import (
 
 type fakeOF struct{ tokens []string }
 
-func (f *fakeOF) ClientUserID(int64) string { return "cg-test" }
+func (f *fakeOF) ClientUserID(int64) string    { return "cg-test" }
+func (f *fakeOF) Verify(context.Context) error { return nil }
 func (f *fakeOF) ConnectToken(_ context.Context, cu, item string) (string, error) {
 	f.tokens = append(f.tokens, cu+"|"+item)
 	return "tok-123", nil
@@ -45,10 +48,36 @@ func TestOpenFinanceWeb(t *testing.T) {
 	}
 
 	f := &fakeOF{}
-	env.app.OpenFinance = f
-	res, err := client.Get(ts.URL + "/perfil/open-finance")
+	sealer, _ := app.NewSealer(strings.Repeat("ab", 32))
+	env.app.Sealer = sealer
+	env.app.OpenFinanceFactory = func(string, string) app.OpenFinance { return f }
+	// an admin (here Ana herself) turns the module on for her account
+	u, err := env.app.SetRole(context.Background(), "ana@x.com", "admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res, _ := client.PostForm(fmt.Sprintf("%s/admin/usuarios/%d/open-finance-ligar", ts.URL, u.ID), nil); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("admin turns it on: %d", res.StatusCode)
+	}
+	if adm := string(mustGet(t, client, ts.URL+"/admin")); !strings.Contains(adm, "Liberado · desligar") {
+		t.Fatal("admin list doesn't show the module on")
+	}
+	// allowed, but the connect button only after her own Pluggy account
+	pg := string(mustGet(t, client, ts.URL+"/perfil/open-finance"))
+	if !strings.Contains(pg, "Sua conta Pluggy") || strings.Contains(pg, "Conectar banco") {
+		t.Fatal("asks for the Pluggy account first")
+	}
+	res, _ := client.PostForm(ts.URL+"/config/pluggy", url.Values{"client_id": {"client-0001"}, "client_secret": {"sk-secret"}})
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("save account: %d", res.StatusCode)
+	}
+	res, err = client.Get(ts.URL + "/perfil/open-finance")
 	if err != nil || res.StatusCode != http.StatusOK {
 		t.Fatalf("page: %v %v", res.StatusCode, err)
+	}
+	body, _ := io.ReadAll(res.Body)
+	if !strings.Contains(string(body), "configurada · …0001") || strings.Contains(string(body), "sk-secret") || !strings.Contains(string(body), "Conectar banco") {
+		t.Fatal("account shown as configured, without the secret, with the connect button")
 	}
 	csp := res.Header.Get("Content-Security-Policy")
 	if !strings.Contains(csp, "script-src 'self' https://cdn.pluggy.ai") || !strings.Contains(csp, "frame-src https://connect.pluggy.ai") || !strings.Contains(csp, "frame-ancestors 'none'") {

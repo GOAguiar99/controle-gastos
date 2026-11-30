@@ -29,7 +29,7 @@ const openFinanceCSP = "default-src 'self'; img-src 'self' data: https://*.googl
 	"connect-src 'self' https://*.pluggy.ai; frame-ancestors 'none'; form-action 'self'; base-uri 'none'; object-src 'none'"
 
 func (s *Server) openFinancePage(w http.ResponseWriter, r *http.Request) {
-	if !svcOf(r).OpenFinanceEnabled() {
+	if !svcOf(r).OpenFinanceAllowed() {
 		http.NotFound(w, r)
 		return
 	}
@@ -198,4 +198,21 @@ func (s *Server) setOpenFinanceBank(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	profileDone(w, r, tabBanks, "Conta desligada: só o cartão entra")
+}
+
+// savePluggyAccount stores the wallet's own Pluggy credentials (Meu Pluggy).
+func (s *Server) savePluggyAccount(w http.ResponseWriter, r *http.Request) {
+	if err := svcOf(r).SaveOpenFinanceCredentials(r.FormValue("client_id"), r.FormValue("client_secret")); err != nil {
+		s.fail(w, err)
+		return
+	}
+	profileDone(w, r, tabBanks, "Conta Pluggy salva. Agora conecte o banco.")
+}
+
+func (s *Server) deletePluggyAccount(w http.ResponseWriter, r *http.Request) {
+	if err := svcOf(r).DeleteOpenFinanceCredentials(); err != nil {
+		s.fail(w, err)
+		return
+	}
+	profileDone(w, r, tabBanks, "Conta Pluggy removida")
 }

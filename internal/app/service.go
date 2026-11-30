@@ -46,7 +46,13 @@ type Service struct {
 	loc *time.Location
 	now func() time.Time
 	fx  FXSource    // nil: only rates already stored
-	of  OpenFinance // nil: Open Finance not configured
+	of  OpenFinance // nil: not loaded (or no credentials)
+	// Open Finance per person: allowed by an admin for the acting user; the
+	// client comes from the wallet's own credentials (ofFactory, sealer).
+	ofAllowed bool
+	ofTried   bool
+	ofFactory func(clientID, secret string) OpenFinance
+	sealer    *Sealer
 }
 
 // SetFX sets where missing exchange rates are fetched from (tests).
@@ -64,10 +70,19 @@ func (s *Service) SetClock(now func() time.Time) { s.now = now }
 
 func (s *Service) withFX(f FXSource) *Service { s.fx = f; return s }
 
-// SetOpenFinance sets the bank-data aggregator (tests).
-func (s *Service) SetOpenFinance(o OpenFinance) { s.of = o }
+// SetOpenFinance sets the bank-data aggregator and allows the module (tests).
+func (s *Service) SetOpenFinance(o OpenFinance) { s.of, s.ofAllowed, s.ofTried = o, true, true }
 
-func (s *Service) withOF(o OpenFinance) *Service { s.of = o; return s }
+// SetOpenFinanceAccess sets what App.For sets: whether the module is allowed,
+// how to build a client from credentials and the key that seals them (tests).
+func (s *Service) SetOpenFinanceAccess(allowed bool, factory func(clientID, secret string) OpenFinance, sealer *Sealer) {
+	s.ofAllowed, s.ofFactory, s.sealer, s.of, s.ofTried = allowed, factory, sealer, nil, false
+}
+
+func (s *Service) withOF(allowed bool, factory func(clientID, secret string) OpenFinance, sealer *Sealer) *Service {
+	s.SetOpenFinanceAccess(allowed, factory, sealer)
+	return s
+}
 
 func (s *Service) withClock(now func() time.Time) *Service { s.now = now; return s }
 

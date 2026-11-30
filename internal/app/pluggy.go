@@ -26,6 +26,8 @@ type OpenFinance interface {
 	// tags the items it creates with it, which proves an item is this
 	// ledger's.
 	ClientUserID(ledgerID int64) string
+	// Verify checks the credentials (an authentication round trip).
+	Verify(ctx context.Context) error
 	ConnectToken(ctx context.Context, clientUserID, itemID string) (string, error)
 	Item(ctx context.Context, itemID string) (OFItem, error)
 	Accounts(ctx context.Context, itemID string) ([]OFAccount, error)
@@ -210,6 +212,15 @@ func (p *Pluggy) do(ctx context.Context, method, path, key string, body, out any
 		return fmt.Errorf("Pluggy: resposta inválida: %v", err)
 	}
 	return nil
+}
+
+func (p *Pluggy) Verify(ctx context.Context) error {
+	_, err := p.apiKey(ctx)
+	var he *httpError
+	if errors.As(err, &he) && (he.status == http.StatusUnauthorized || he.status == http.StatusForbidden || he.status == http.StatusBadRequest) {
+		return invalid("a Pluggy recusou o client id e o secret: confira em dashboard.pluggy.ai")
+	}
+	return err
 }
 
 func (p *Pluggy) ConnectToken(ctx context.Context, clientUserID, itemID string) (string, error) {

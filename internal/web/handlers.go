@@ -941,7 +941,7 @@ func (s *Server) profilePage(tab string) http.HandlerFunc {
 // profileData loads only what the tab shows.
 func (s *Server) profileData(r *http.Request, tab string) (page, error) {
 	st := svcOf(r).Store()
-	data := page{"Title": "Perfil", "Tab": tab, "MCPEnabled": s.mcp != nil, "OFEnabled": svcOf(r).OpenFinanceEnabled()}
+	data := page{"Title": "Perfil", "Tab": tab, "MCPEnabled": s.mcp != nil, "OFEnabled": svcOf(r).OpenFinanceEnabled(), "OFAllowed": svcOf(r).OpenFinanceAllowed()}
 	switch tab {
 	case tabAccount:
 		snap, _ := st.LatestSnapshot()
@@ -982,6 +982,11 @@ func (s *Server) profileData(r *http.Request, tab string) (page, error) {
 		if err != nil {
 			return nil, err
 		}
+		acc, err := svcOf(r).OpenFinanceAccount()
+		if err != nil {
+			return nil, err
+		}
+		data["OFAccount"] = acc
 		data["OFItems"] = items
 		data["OFToday"] = svcOf(r).Today().Format("2006-01-02")
 		data["PluggyJS"], data["PluggySRI"] = pluggyConnectJS, pluggyConnectSRI

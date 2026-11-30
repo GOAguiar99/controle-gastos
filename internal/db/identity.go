@@ -25,6 +25,8 @@ type User struct {
 	// TrustVersion is the version of "Seus dados e segurança" the user
 	// confirmed having read (0 = never); see app.TrustVersion.
 	TrustVersion int
+	// OpenFinance: an admin turned the Open Finance module on for this user.
+	OpenFinance bool
 }
 
 // Roles. Admins manage accounts; they never get access to other ledgers.
@@ -43,12 +45,12 @@ type GoogleUser struct {
 	EmailVerified             bool
 }
 
-const userCols = `u.id, u.google_sub, u.email, u.name, u.picture_url, u.suspended_at IS NOT NULL, u.approved_at IS NOT NULL, u.role, u.created_at, u.last_seen_at, u.trust_version`
+const userCols = `u.id, u.google_sub, u.email, u.name, u.picture_url, u.suspended_at IS NOT NULL, u.approved_at IS NOT NULL, u.role, u.created_at, u.last_seen_at, u.trust_version, u.open_finance`
 
 func scanUser(r pgx.Row) (User, error) {
 	var u User
 	var seen *time.Time
-	err := r.Scan(&u.ID, &u.GoogleSub, &u.Email, &u.Name, &u.PictureURL, &u.Suspended, &u.Approved, &u.Role, &u.CreatedAt, &seen, &u.TrustVersion)
+	err := r.Scan(&u.ID, &u.GoogleSub, &u.Email, &u.Name, &u.PictureURL, &u.Suspended, &u.Approved, &u.Role, &u.CreatedAt, &seen, &u.TrustVersion, &u.OpenFinance)
 	if seen != nil {
 		u.LastSeenAt = *seen
 	}
@@ -277,6 +279,15 @@ func (d *DB) SetSuspended(ctx context.Context, userID int64, suspended bool) err
 	})
 }
 
+// SetOpenFinance turns the Open Finance module on or off for a user (admin).
+func (d *DB) SetOpenFinance(ctx context.Context, userID int64, on bool) error {
+	tag, err := d.pool.Exec(ctx, `UPDATE users SET open_finance = $2 WHERE id = $1`, userID, on)
+	if err == nil && tag.RowsAffected() == 0 {
+		return ErrNoRows
+	}
+	return err
+}
+
 // SetTrustVersion records that the user read version v of the security page.
 // It never lowers the recorded version.
 func (d *DB) SetTrustVersion(ctx context.Context, userID int64, v int, at time.Time) error {
@@ -396,7 +407,7 @@ func (d *DB) PasswordAccountFor(ctx context.Context, email string) (PasswordAcco
 	row := d.pool.QueryRow(ctx, `SELECT `+userCols+`, coalesce(u.password_hash, ''), u.locked_until FROM users u WHERE u.google_sub = $1`,
 		LocalSubPrefix+strings.ToLower(strings.TrimSpace(email)))
 	err := row.Scan(&a.User.ID, &a.User.GoogleSub, &a.User.Email, &a.User.Name, &a.User.PictureURL, &a.User.Suspended,
-		&a.User.Approved, &a.User.Role, &a.User.CreatedAt, &seen, &a.User.TrustVersion, &a.Hash, &locked)
+		&a.User.Approved, &a.User.Role, &a.User.CreatedAt, &seen, &a.User.TrustVersion, &a.User.OpenFinance, &a.Hash, &locked)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return a, false, nil
 	}

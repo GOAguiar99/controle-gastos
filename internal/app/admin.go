@@ -128,6 +128,31 @@ func (a *App) adminSuspend(ctx context.Context, actor Actor, userID int64, suspe
 	return nil
 }
 
+// SetOpenFinance turns the Open Finance module on or off for a user. With
+// it on, the person registers their own Pluggy account (Meu Pluggy); nothing
+// goes through the admin's. Turning it off stops their wallet's syncs.
+func (a *App) SetOpenFinance(ctx context.Context, actor Actor, userID int64, on bool) error {
+	action := "open_finance_off"
+	if on {
+		action = "open_finance_on"
+	}
+	if err := a.requireAdmin(actor, action); err != nil {
+		return err
+	}
+	u, err := a.db.User(ctx, userID)
+	if err != nil {
+		return notFound(err, "conta")
+	}
+	if !u.Approved || u.Suspended {
+		return invalid("só contas ativas podem usar o Open Finance")
+	}
+	if err := a.db.SetOpenFinance(ctx, userID, on); err != nil {
+		return err
+	}
+	Audit("admin_"+action, "user_id", userID, "by", actor.User.ID)
+	return nil
+}
+
 // SetRole grants or removes the admin role (operator CLI over SSH only).
 func (a *App) SetRole(ctx context.Context, idOrEmail, role string) (db.User, error) {
 	if role != db.RoleUser && role != db.RoleAdmin {

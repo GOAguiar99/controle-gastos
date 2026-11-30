@@ -5,8 +5,10 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"strings"
+	"sync"
 	"time"
 
 	"controle-gastos/internal/db"
@@ -59,8 +61,36 @@ type App struct {
 	MaxPending int
 	// FX fetches exchange rates missing from the database (nil = none).
 	FX FXSource
-	// OpenFinance reads bank data the user connects (nil = feature off).
-	OpenFinance OpenFinance
+	// Sealer encrypts each wallet's Pluggy secret (APP_DATA_KEY); nil = the
+	// Open Finance module can't be used.
+	Sealer *Sealer
+	// OpenFinanceFactory builds a Pluggy client from a wallet's credentials
+	// (nil = the real Pluggy, one cached client per account; tests replace it).
+	OpenFinanceFactory func(clientID, secret string) OpenFinance
+
+	pluggyMu sync.Mutex
+	pluggies map[string]*Pluggy
+}
+
+// openFinanceClient returns the client for a Pluggy account, reusing it (and
+// its 2-hour API key) across requests.
+func (a *App) openFinanceClient(clientID, secret string) OpenFinance {
+	if a.OpenFinanceFactory != nil {
+		return a.OpenFinanceFactory(clientID, secret)
+	}
+	a.pluggyMu.Lock()
+	defer a.pluggyMu.Unlock()
+	if a.pluggies == nil {
+		a.pluggies = map[string]*Pluggy{}
+	}
+	h := sha256.Sum256([]byte(clientID + "\x00" + secret))
+	key := hex.EncodeToString(h[:])
+	p, ok := a.pluggies[key]
+	if !ok {
+		p = NewPluggy(clientID, secret)
+		a.pluggies[key] = p
+	}
+	return p
 }
 
 func NewApp(d *db.DB, loc *time.Location) *App {
@@ -85,7 +115,8 @@ func (a *App) Today() time.Time { return finance.DateOnly(a.now().In(a.loc)) }
 // For returns the Service of the actor's ledger. Queries use ctx and can only
 // reach that ledger's rows.
 func (a *App) For(ctx context.Context, actor Actor) *Service {
-	return New(a.db.Ledger(actor.LedgerID).WithContext(ctx).WithUser(actor.User.ID), a.loc).withClock(a.now).withFX(a.FX).withOF(a.OpenFinance)
+	return New(a.db.Ledger(actor.LedgerID).WithContext(ctx).WithUser(actor.User.ID), a.loc).withClock(a.now).withFX(a.FX).
+		withOF(actor.User.OpenFinance && a.Sealer != nil, a.openFinanceClient, a.Sealer)
 }
 
 // AllowList parses "a@x.com, b@y.com" into an AllowEmail func; "*" allows

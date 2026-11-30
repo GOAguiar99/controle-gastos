@@ -23,12 +23,19 @@ type fakeOF struct {
 	txs      map[string][]OFTransaction
 	deleted  []string
 	froms    []time.Time
+	badCreds bool
 }
 
 func newFakeOF() *fakeOF {
 	return &fakeOF{items: map[string]OFItem{}, accounts: map[string][]OFAccount{}, txs: map[string][]OFTransaction{}}
 }
 
+func (f *fakeOF) Verify(context.Context) error {
+	if f.badCreds {
+		return invalid("a Pluggy recusou o client id e o secret: confira em dashboard.pluggy.ai")
+	}
+	return nil
+}
 func (f *fakeOF) ClientUserID(ledgerID int64) string {
 	return "cg-" + string(rune('a'+ledgerID%26)) + "-test"
 }
@@ -85,7 +92,7 @@ func TestOpenFinanceLink(t *testing.T) {
 	clock := func() time.Time { return d("2026-11-16") }
 	s := New(pool.Ledger(l1), time.UTC).withClock(clock)
 	other := New(pool.Ledger(l2), time.UTC).withClock(clock)
-	if _, err := s.LinkOpenFinance("item-00000001", time.Time{}); err == nil || !strings.Contains(err.Error(), "não está configurado") {
+	if _, err := s.LinkOpenFinance("item-00000001", time.Time{}); err == nil || !strings.Contains(err.Error(), "não está liberado") {
 		t.Fatalf("off: %v", err)
 	}
 	f := newFakeOF()
@@ -126,12 +133,34 @@ func TestOpenFinanceLink(t *testing.T) {
 	}
 	f.addItem(s, "item-00000001")
 
-	// the daily job finds the ledger with a connection, and only it
+	// the daily job syncs the ledger with a connection and its own Pluggy
+	// account, while the person who saved it still has the module
+	ctx := context.Background()
+	u, err := pool.UpsertGoogleUser(ctx, db.GoogleUser{Sub: "g-ana", Email: "ana@x.com", Name: "Ana", EmailVerified: true}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.SetOpenFinance(ctx, u.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	sealer := testSealer(t)
+	owner := New(pool.Ledger(l1).WithUser(u.ID), time.UTC).withClock(clock)
+	owner.SetOpenFinanceAccess(true, func(string, string) OpenFinance { return f }, sealer)
+	if err := owner.SaveOpenFinanceCredentials("client-0001", "sk-secret"); err != nil {
+		t.Fatal(err)
+	}
 	a := NewApp(pool, time.UTC)
 	a.SetClock(clock)
-	a.OpenFinance = f
-	if n, _, err := a.SyncAllOpenFinance(context.Background()); err != nil || n != 1 {
+	a.Sealer = sealer
+	a.OpenFinanceFactory = func(string, string) OpenFinance { return f }
+	if n, _, err := a.SyncAllOpenFinance(ctx); err != nil || n != 1 {
 		t.Fatalf("sync all: %d %v", n, err)
+	}
+	if err := pool.SetOpenFinance(ctx, u.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if n, _, err := a.SyncAllOpenFinance(ctx); err != nil || n != 0 {
+		t.Fatalf("module turned off: %d %v", n, err)
 	}
 
 	if err := s.UnlinkOpenFinance(it.ID); err != nil || len(f.deleted) != 1 {
@@ -652,4 +681,102 @@ func dbTotal(t *testing.T, s *Service, date, desc string) db.TxInput {
 		t.Fatalf("category: %v", err)
 	}
 	return db.TxInput{Kind: finance.Expense, Date: d(date), Amount: 90000, CategoryID: c.ID, Description: desc, Payment: finance.Credit}
+}
+
+func testSealer(t *testing.T) *Sealer {
+	t.Helper()
+	s, err := NewSealer("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func TestSealer(t *testing.T) {
+	s := testSealer(t)
+	a, b := s.Seal("sk-1"), s.Seal("sk-1")
+	if string(a) == string(b) || strings.Contains(string(a), "sk-1") {
+		t.Fatal("sealed values must be random and unreadable")
+	}
+	if v, err := s.Open(a); err != nil || v != "sk-1" {
+		t.Fatalf("open: %q %v", v, err)
+	}
+	a[len(a)-1] ^= 1
+	if _, err := s.Open(a); err == nil {
+		t.Fatal("tampered value opened")
+	}
+	for _, k := range []string{"", "abc", strings.Repeat("0", 62)} {
+		if _, err := NewSealer(k); err == nil {
+			t.Errorf("key %q accepted", k)
+		}
+	}
+}
+
+// Each wallet uses its own Pluggy account, saved sealed, once an admin
+// allowed the module; another wallet never reads it.
+func TestOpenFinanceCredentials(t *testing.T) {
+	pool := dbtest.Open(t)
+	ctx := context.Background()
+	l1, _ := pool.CreateLedger(ctx, "A")
+	l2, _ := pool.CreateLedger(ctx, "B")
+	clock := func() time.Time { return d("2026-11-16") }
+	f := newFakeOF()
+	var built []string
+	factory := func(id, secret string) OpenFinance { built = append(built, id+"|"+secret); return f }
+	sealer := testSealer(t)
+
+	s := New(pool.Ledger(l1), time.UTC).withClock(clock)
+	// not allowed: nothing works, with a message that says why
+	s.SetOpenFinanceAccess(false, factory, sealer)
+	mustInvalid(t, s.SaveOpenFinanceCredentials("client-0001", "sk"), "não está liberado")
+	if s.OpenFinanceEnabled() {
+		t.Fatal("enabled without permission")
+	}
+	// allowed, no credentials yet
+	s.SetOpenFinanceAccess(true, factory, sealer)
+	if s.OpenFinanceEnabled() {
+		t.Fatal("enabled without credentials")
+	}
+	_, err := s.LinkOpenFinance("item-00000001", time.Time{})
+	mustInvalid(t, err, "cadastre a sua conta Pluggy")
+	mustInvalid(t, s.SaveOpenFinanceCredentials("x", "sk"), "client id inválido")
+	f.badCreds = true
+	mustInvalid(t, s.SaveOpenFinanceCredentials("client-0001", "sk"), "recusou")
+	f.badCreds = false
+	if err := s.SaveOpenFinanceCredentials("client-0001", "sk-secret"); err != nil {
+		t.Fatal(err)
+	}
+	c, ok, _ := pool.Ledger(l1).OpenFinanceCredentials()
+	if !ok || strings.Contains(string(c.SecretEnc), "sk-secret") {
+		t.Fatal("secret stored in clear")
+	}
+	acc, _ := s.OpenFinanceAccount()
+	if !acc.Configured || acc.ClientHint != "0001" {
+		t.Fatalf("account: %+v", acc)
+	}
+	// a new request builds the client from the stored credentials
+	s2 := New(pool.Ledger(l1), time.UTC).withClock(clock)
+	s2.SetOpenFinanceAccess(true, factory, sealer)
+	if !s2.OpenFinanceEnabled() || built[len(built)-1] != "client-0001|sk-secret" {
+		t.Fatalf("client from stored credentials: %v", built)
+	}
+	// another wallet does not see them
+	other := New(pool.Ledger(l2), time.UTC).withClock(clock)
+	other.SetOpenFinanceAccess(true, factory, sealer)
+	if other.OpenFinanceEnabled() {
+		t.Fatal("another wallet uses these credentials")
+	}
+	if _, ok, _ := pool.Ledger(l2).OpenFinanceCredentials(); ok {
+		t.Fatal("another wallet reads these credentials")
+	}
+	// with a bank connected, the account can't be swapped or removed
+	f.addItem(s2, "item-00000001")
+	if _, err := s2.LinkOpenFinance("item-00000001", time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	mustInvalid(t, s2.SaveOpenFinanceCredentials("client-0002", "sk-2"), "desconecte os bancos")
+	mustInvalid(t, s2.DeleteOpenFinanceCredentials(), "desconecte os bancos")
+	if err := s2.SaveOpenFinanceCredentials("client-0001", "sk-rotated"); err != nil {
+		t.Fatalf("same account, new secret: %v", err)
+	}
 }

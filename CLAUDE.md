@@ -97,8 +97,10 @@ and infra do. Signed-in users are redirected there (GET pages except `/perfil*` 
 with no use for `app.InactivityMonths` (12) are erased daily by `serve` (`App.PurgeInactive`, also the
 CLI `purge-inactive`); keep the page, the privacy policy and SECURITY.md in sync with that rule.
 
-Open Finance (`internal/app/openfinance.go`, Pluggy client in `pluggy.go`) is on only with
-`PLUGGY_CLIENT_ID`/`PLUGGY_CLIENT_SECRET` (`App.OpenFinance`). Connecting is web-only (Perfil → Open Finance,
+Open Finance (`internal/app/openfinance.go`, Pluggy client in `pluggy.go`) is per person: an admin sets
+`users.open_finance` in `/admin`, and each wallet saves its own Pluggy account (`open_finance_credentials`, secret
+sealed with `APP_DATA_KEY` by `app.Sealer`; `Service.client()` builds the client lazily, `App.OpenFinanceFactory`
+in tests). Saving credentials and connecting are web-only (Perfil → Open Finance,
 widget + bank consent); `list_open_finance`/`sync_open_finance`/`preview_open_finance`/`import_open_finance`/
 `set_open_finance_bank` on MCP. Cards only by default (`bank_enabled` opt-in, which refetches the history); a
 connection imports on its own from the moment it is linked (no approval step); rows the user excludes, and deleted

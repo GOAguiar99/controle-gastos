@@ -6,7 +6,7 @@
   <a href="/perfil/preferencias" {{if eq .Tab "preferencias"}}class="on" aria-current="page"{{end}}>Preferências</a>
   {{if .MCPEnabled}}<a href="/perfil/agentes" {{if eq .Tab "agentes"}}class="on" aria-current="page"{{end}}>Agentes de IA</a>{{end}}
   <a href="/perfil/compartilhar" {{if eq .Tab "compartilhar"}}class="on" aria-current="page"{{end}}>Compartilhar</a>
-  {{if .OFEnabled}}<a href="/perfil/open-finance" {{if eq .Tab "open-finance"}}class="on" aria-current="page"{{end}}>Open Finance</a>{{end}}
+  {{if .OFAllowed}}<a href="/perfil/open-finance" {{if eq .Tab "open-finance"}}class="on" aria-current="page"{{end}}>Open Finance</a>{{end}}
 </nav>
 
 {{if eq .Tab "conta"}}
@@ -264,8 +264,36 @@
     <a class="btn ghost" href="/perfil/open-finance">Agora não</a>
   </form>
 </article>
-{{end}}{{else if and (eq .Tab "open-finance") .OFEnabled}}
+{{end}}{{else if and (eq .Tab "open-finance") .OFAllowed}}
 <section class="two-col">
+  <div class="stack">
+  <article class="card" id="conta-pluggy">
+    <div class="card-head"><h2>Sua conta Pluggy</h2>{{if .OFAccount.Configured}}<span class="pill ok">configurada · …{{.OFAccount.ClientHint}}</span>{{end}}</div>
+    {{if .OFAccount.Configured}}
+    <p class="hint">Os lançamentos vêm da <b>sua</b> conta Meu Pluggy. O secret fica guardado cifrado e não aparece de novo.</p>
+    <details class="cash-form"><summary>Trocar credenciais</summary>
+      <form method="post" action="/config/pluggy" class="form" autocomplete="off">
+        <label>Client ID<input name="client_id" required maxlength="64" spellcheck="false"></label>
+        <label>Client Secret<input name="client_secret" type="password" required maxlength="200" autocomplete="new-password"></label>
+        <button class="btn">Salvar</button>
+      </form>
+    </details>
+    {{if not .OFItems}}<form method="post" action="/config/pluggy/remover" class="card-actions" data-confirm="Remover a sua conta Pluggy deste app?"><button class="btn small ghost">Remover conta Pluggy</button></form>{{end}}
+    {{else}}
+    <ol class="steps">
+      <li>Crie sua conta em <a href="https://meu.pluggy.ai" target="_blank" rel="noopener">meu.pluggy.ai</a> e conecte seus bancos lá.</li>
+      <li>Em <a href="https://dashboard.pluggy.ai" target="_blank" rel="noopener">dashboard.pluggy.ai</a> → Aplicação, copie o <b>Client ID</b> e o <b>Client Secret</b>.</li>
+      <li>Cole aqui. O app confere com a Pluggy antes de salvar.</li>
+    </ol>
+    <form method="post" action="/config/pluggy" class="form" autocomplete="off">
+      <label>Client ID<input name="client_id" required maxlength="64" spellcheck="false"></label>
+      <label>Client Secret<input name="client_secret" type="password" required maxlength="200" autocomplete="new-password"></label>
+      <button class="btn primary">Salvar</button>
+    </form>
+    <p class="hint">Uso pessoal: o Meu Pluggy é gratuito e só lê os bancos do próprio titular. O secret fica cifrado no servidor.</p>
+    {{end}}
+  </article>
+  {{if .OFEnabled}}
   <article class="card" id="open-finance">
     <div class="card-head"><h2>Bancos conectados</h2></div>
     <p class="hint">O Open Finance é uma ajuda, não o retrato completo: por padrão só entram as <b>compras do cartão</b>, o dado mais confiável. A conta (pix, débito, boletos, receitas) é opcional, por conexão, porque muita coisa ali é transferência entre contas suas ou investimento, e você pode ter contas em outros bancos. Os lançamentos entram sozinhos, sem precisar clicar: na hora em que você conecta e depois a cada 12 horas. Se a categoria de algo estiver errada, troque: o app passa a usar a sua escolha para aquele estabelecimento.</p>
@@ -298,6 +326,8 @@
     </form>
     <p class="hint">Sem data, o app traz todo o histórico que o banco compartilha (em geral, 12 meses). Tudo entra na hora, sem precisar revisar: o que já está no app (mesmo valor, até 3 dias de diferença, ou a mesma parcela) não é repetido, e pagamentos de contas recorrentes confirmam a recorrência prevista.</p>
   </article>
+  {{end}}
+  </div>
   <article class="card mcp-help-card">
     <div class="card-head"><h2>Como funciona</h2></div>
     <ol>

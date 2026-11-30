@@ -143,11 +143,17 @@ func serve() error {
 	if os.Getenv("APP_NO_FX") == "" { // PTAX for transactions in other currencies, from the Banco Central
 		a.FX = app.NewPTAX()
 	}
-	if id, secret := os.Getenv("PLUGGY_CLIENT_ID"), os.Getenv("PLUGGY_CLIENT_SECRET"); id != "" || secret != "" {
-		if id == "" || secret == "" {
-			return errors.New("Open Finance: defina PLUGGY_CLIENT_ID e PLUGGY_CLIENT_SECRET juntos")
+	// key for secrets kept in the database (each wallet's Pluggy secret);
+	// without it the Open Finance module can't be used
+	if k := os.Getenv("APP_DATA_KEY"); k != "" {
+		sealer, err := app.NewSealer(k)
+		if err != nil {
+			return err
 		}
-		a.OpenFinance = app.NewPluggy(id, secret)
+		a.Sealer = sealer
+	}
+	if os.Getenv("PLUGGY_CLIENT_ID") != "" || os.Getenv("PLUGGY_CLIENT_SECRET") != "" {
+		log.Printf("PLUGGY_CLIENT_ID/PLUGGY_CLIENT_SECRET não são mais usados: cada pessoa cadastra a própria conta Pluggy em Perfil → Open Finance; remova-os do ambiente")
 	}
 	a.Signup = env("APP_SIGNUP", app.SignupApproval)
 	if a.Signup != app.SignupApproval && a.Signup != app.SignupClosed {
@@ -193,7 +199,7 @@ func serve() error {
 	if os.Getenv("APP_NO_CDI") == "" { // CDI for the cash yield, from the Banco Central
 		go a.KeepCDIFresh(ctx, log.Printf)
 	}
-	if a.OpenFinance != nil { // bank connections, twice a day
+	if a.Sealer != nil { // bank connections, twice a day
 		go a.KeepOpenFinanceSynced(ctx, log.Printf)
 	}
 	if os.Getenv("APP_NO_INACTIVE_PURGE") == "" { // erase accounts unused for 12 months, daily
