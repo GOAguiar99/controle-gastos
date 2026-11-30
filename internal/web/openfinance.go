@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"controle-gastos/internal/app"
 )
 
 // tabBanks is the profile tab with the Open Finance (Pluggy) connections.
@@ -54,7 +56,7 @@ func (s *Server) openFinanceToken(w http.ResponseWriter, r *http.Request) {
 }
 
 // linkOpenFinance saves the connection the widget created (item_id from its
-// onSuccess) and opens the review of its first import.
+// onSuccess) and imports right away; it then syncs on its own.
 func (s *Server) linkOpenFinance(w http.ResponseWriter, r *http.Request) {
 	var from time.Time
 	if v := strings.TrimSpace(r.FormValue("import_from")); v != "" {
@@ -65,12 +67,35 @@ func (s *Server) linkOpenFinance(w http.ResponseWriter, r *http.Request) {
 		}
 		from = t
 	}
-	it, err := svcOf(r).LinkOpenFinance(r.FormValue("item_id"), from)
+	svc := svcOf(r)
+	it, err := svc.LinkOpenFinance(r.FormValue("item_id"), from)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	http.Redirect(w, r, fmt.Sprintf("/perfil/open-finance/%d/revisar", it.ID), http.StatusSeeOther)
+	msg := "Banco " + it.Connector + " conectado"
+	if res, err := svc.ImportOpenFinance(it.ID, nil); err != nil {
+		logErr(err)
+		msg += ". A primeira importação falhou (" + app.ErrMessage(err) + "); o app tenta de novo sozinho"
+	} else {
+		msg += importSummary(res)
+	}
+	profileDone(w, r, tabBanks, msg)
+}
+
+// importSummary describes what an import did, for the flash message.
+func importSummary(res app.OFItemSync) string {
+	msg := syncSummary(res.Imported)
+	if res.Recurrence > 0 {
+		msg += fmt.Sprintf(" (%d confirmando recorrências)", res.Recurrence)
+	}
+	if res.Duplicates > 0 {
+		msg += fmt.Sprintf("; %d já estavam no app", res.Duplicates)
+	}
+	if res.Discarded > 0 {
+		msg += fmt.Sprintf("; %d desconsiderado(s)", res.Discarded)
+	}
+	return msg
 }
 
 // reviewOpenFinance shows what importing a connection would do, before
@@ -107,14 +132,7 @@ func (s *Server) importOpenFinance(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	msg := "Importado" + syncSummary(res.Imported)
-	if res.Recurrence > 0 {
-		msg += fmt.Sprintf(" (%d confirmando recorrências)", res.Recurrence)
-	}
-	if res.Discarded > 0 {
-		msg += fmt.Sprintf("; %d desconsiderado(s)", res.Discarded)
-	}
-	profileDone(w, r, tabBanks, msg)
+	profileDone(w, r, tabBanks, "Importado"+importSummary(res))
 }
 
 func (s *Server) syncOpenFinance(w http.ResponseWriter, r *http.Request) {
@@ -125,10 +143,7 @@ func (s *Server) syncOpenFinance(w http.ResponseWriter, r *http.Request) {
 	}
 	msg := "Sincronizado" + syncSummary(res.Imported)
 	for _, it := range res.Items {
-		switch {
-		case it.Waiting:
-			msg += ". " + it.Connector + ": revise a primeira importação"
-		case it.Error != "":
+		if it.Error != "" {
 			msg += ". " + it.Connector + ": " + it.Error
 		}
 	}
@@ -158,8 +173,8 @@ func (s *Server) unlinkOpenFinance(w http.ResponseWriter, r *http.Request) {
 	profileDone(w, r, tabBanks, "Conexão removida (os lançamentos importados ficam)")
 }
 
-// setOpenFinanceBank turns importing the bank account on (then asks for a
-// review) or off.
+// setOpenFinanceBank turns importing the bank account on (and imports its
+// history right away) or off.
 func (s *Server) setOpenFinanceBank(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
@@ -172,7 +187,14 @@ func (s *Server) setOpenFinanceBank(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if on {
-		http.Redirect(w, r, fmt.Sprintf("/perfil/open-finance/%d/revisar", id), http.StatusSeeOther)
+		msg := "Conta incluída"
+		if res, err := svcOf(r).ImportOpenFinance(id, nil); err != nil {
+			logErr(err)
+			msg += ". A importação falhou (" + app.ErrMessage(err) + "); o app tenta de novo sozinho"
+		} else {
+			msg += importSummary(res)
+		}
+		profileDone(w, r, tabBanks, msg)
 		return
 	}
 	profileDone(w, r, tabBanks, "Conta desligada: só o cartão entra")

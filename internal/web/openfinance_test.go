@@ -69,35 +69,25 @@ func TestOpenFinanceWeb(t *testing.T) {
 		t.Fatalf("token: %v %v", tok, f.tokens)
 	}
 
-	// no date: all history; connecting leads to the review, nothing imported yet
+	// no date: all history; connecting imports right away (cards only: nothing here)
 	res, _ = client.PostForm(ts.URL+"/config/open-finance", url.Values{"item_id": {"item-0000001"}, "import_from": {""}})
-	if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/perfil/open-finance/1/revisar" {
+	if res.StatusCode != http.StatusSeeOther || !strings.Contains(res.Header.Get("Location"), url.QueryEscape("nenhum lançamento novo")) {
 		t.Fatalf("link: %d %s", res.StatusCode, res.Header.Get("Location"))
 	}
 	p := string(mustGet(t, client, ts.URL+"/perfil/open-finance"))
-	if !strings.Contains(p, "Itaú") || !strings.Contains(p, "todo o histórico") || !strings.Contains(p, "Revisar e importar") ||
+	if !strings.Contains(p, "Itaú") || !strings.Contains(p, "todo o histórico") || !strings.Contains(p, "o que vem a seguir") ||
 		!strings.Contains(p, `data-of-item="item-0000001"`) || !strings.Contains(p, "só cartão") || !strings.Contains(p, "Incluir conta") {
-		t.Fatal("connection not listed as waiting for review, cards only")
+		t.Fatal("connection not listed, cards only")
 	}
-	// cards only by default: the account's café is not even offered
-	if rv := string(mustGet(t, client, ts.URL+"/perfil/open-finance/1/revisar")); strings.Contains(rv, "Café") {
-		t.Fatal("account row offered with the account off")
-	}
-	res, _ = client.PostForm(ts.URL+"/config/open-finance/1/conta", url.Values{"on": {"1"}})
-	if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/perfil/open-finance/1/revisar" {
-		t.Fatalf("include account: %d %s", res.StatusCode, res.Header.Get("Location"))
-	}
-	if g := string(mustGet(t, client, ts.URL+"/gastos?m=2026-11")); strings.Contains(g, "Café") {
-		t.Fatal("imported before the review")
-	}
+	// the preview shows what the account would bring, with a discard box
 	rv := string(mustGet(t, client, ts.URL+"/perfil/open-finance/1/revisar"))
-	if !strings.Contains(rv, "Revisar importação") || !strings.Contains(rv, "Café") || !strings.Contains(rv, "Importar 1 novo") ||
-		!strings.Contains(rv, `name="exclude" value="pluggy:9"`) {
-		t.Fatal("review page")
+	if !strings.Contains(rv, "Revisar importação") || strings.Contains(rv, "Café") {
+		t.Fatal("preview with the account off")
 	}
-	res, _ = client.PostForm(ts.URL+"/config/open-finance/1/importar", nil)
+	// including the account imports its history right away
+	res, _ = client.PostForm(ts.URL+"/config/open-finance/1/conta", url.Values{"on": {"1"}})
 	if res.StatusCode != http.StatusSeeOther || !strings.Contains(res.Header.Get("Location"), url.QueryEscape("1 lançamento novo")) {
-		t.Fatalf("import: %d %s", res.StatusCode, res.Header.Get("Location"))
+		t.Fatalf("include account: %d %s", res.StatusCode, res.Header.Get("Location"))
 	}
 	if g := string(mustGet(t, client, ts.URL+"/gastos?m=2026-11")); !strings.Contains(g, "Café") {
 		t.Fatal("imported transaction missing from Gastos")

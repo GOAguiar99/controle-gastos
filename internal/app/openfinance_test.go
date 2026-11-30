@@ -96,7 +96,7 @@ func TestOpenFinanceLink(t *testing.T) {
 	mustInvalid(t, func() error { _, err := s.LinkOpenFinance("item-00000001", d("2026-12-01")); return err }(), "futuro")
 
 	it, err := s.LinkOpenFinance("item-00000001", time.Time{})
-	if err != nil || it.Connector != "Nubank" || !it.ImportFrom.IsZero() || it.Confirmed {
+	if err != nil || it.Connector != "Nubank" || !it.ImportFrom.IsZero() {
 		t.Fatalf("link: %+v %v", it, err)
 	}
 	// linking again keeps one connection
@@ -185,11 +185,7 @@ func TestOpenFinanceSync(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// nothing is imported before the first import is reviewed
-	res, err := s.SyncOpenFinance()
-	if err != nil || len(res.Items) != 1 || !res.Items[0].Waiting || res.Imported != 0 {
-		t.Fatalf("sync before review: %+v %v", res, err)
-	}
+	// the preview saves nothing
 	p, err := s.PreviewOpenFinance(it.ID)
 	if err != nil || p.New != 5 || p.Skipped != 2 || p.Duplicates != 1 || p.Recurrence != 0 {
 		t.Fatalf("preview: %+v %v", p, err)
@@ -239,7 +235,7 @@ func TestOpenFinanceSync(t *testing.T) {
 	if _, err := s.DeleteTx(got["Mercado Bom"].ID); err != nil {
 		t.Fatal(err)
 	}
-	res, err = s.SyncOpenFinance()
+	res, err := s.SyncOpenFinance()
 	if err != nil || res.Imported != 0 || res.Items[0].Duplicates != 0 {
 		t.Fatalf("resync: %+v %v", res, err)
 	}
@@ -512,12 +508,9 @@ func TestOpenFinanceCardsFirstAndDiscard(t *testing.T) {
 	if err != nil || r.Imported != 1 || r.Discarded != 1 {
 		t.Fatalf("import: %+v %v", r, err)
 	}
-	// turning the account on asks for a review again; nothing imported meanwhile
+	// turning the account on brings its history on the next sync
 	if err := s.SetOpenFinanceBank(it.ID, true); err != nil {
 		t.Fatal(err)
-	}
-	if res, _ := s.SyncOpenFinance(); !res.Items[0].Waiting {
-		t.Fatalf("after turning the account on: %+v", res)
 	}
 	p, _ = s.PreviewOpenFinance(it.ID)
 	if p.New != 2 || p.Rows[0].Card {
@@ -590,5 +583,22 @@ func TestOpenFinanceCategoryPrecedence(t *testing.T) {
 	// and the first one keeps what the user chose (a sync never rewrites it)
 	if got, _ := s.st.Tx(e.ID); got.Category != "Compras" {
 		t.Fatalf("edited row: %+v", got)
+	}
+}
+
+// No click needed: the automatic sync imports a connection as soon as it exists.
+func TestOpenFinanceSyncsWithoutReview(t *testing.T) {
+	s := newSvc(t)
+	f := newFakeOF()
+	s.SetOpenFinance(f)
+	f.addItem(s, "item-00000001")
+	f.accounts["item-00000001"] = []OFAccount{{ID: "card", Type: "CREDIT"}}
+	f.txs["card"] = []OFTransaction{ofTx("c1", "2026-11-06", "DEBIT", 59.9, "Livraria")}
+	if _, err := s.LinkOpenFinance("item-00000001", time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	res, err := s.SyncOpenFinance()
+	if err != nil || res.Imported != 1 || res.Items[0].Error != "" {
+		t.Fatalf("first automatic sync: %+v %v", res, err)
 	}
 }

@@ -100,8 +100,9 @@ CLI `purge-inactive`); keep the page, the privacy policy and SECURITY.md in sync
 Open Finance (`internal/app/openfinance.go`, Pluggy client in `pluggy.go`) is on only with
 `PLUGGY_CLIENT_ID`/`PLUGGY_CLIENT_SECRET` (`App.OpenFinance`). Connecting is web-only (Perfil → Open Finance,
 widget + bank consent); `list_open_finance`/`sync_open_finance`/`preview_open_finance`/`import_open_finance`/
-`set_open_finance_bank` on MCP. Cards only by default (`bank_enabled` opt-in, which resets the review); nothing is
-imported before the first review (`confirmed_at`); rows the user excludes are marked seen. An item is accepted only if its
+`set_open_finance_bank` on MCP. Cards only by default (`bank_enabled` opt-in, which refetches the history); a
+connection imports on its own from the moment it is linked (no approval step); rows the user excludes, and deleted
+imports, are marked seen and never come back. An item is accepted only if its
 `clientUserId` is the ledger's (`ClientUserID`); imports set `source='openfinance'` and `external_id='pluggy:<id>'`,
 and every handled id goes to `open_finance_seen`. `serve` syncs every 12 h through `open_finance_ledgers` (ledger
 ids only, no RLS). Tests use a fake `app.OpenFinance`; `pluggyURL` points the real client at a test server.

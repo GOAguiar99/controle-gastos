@@ -18,7 +18,6 @@ type ofItemOut struct {
 	Status      string `json:"status" jsonschema:"situação na Pluggy: UPDATED (ok), LOGIN_ERROR ou OUTDATED (renovar o acesso no app, em Perfil → Open Finance)"`
 	ImportFrom  string `json:"import_from,omitempty" jsonschema:"lançamentos anteriores a esta data não são importados; vazio = todo o histórico"`
 	BankAccount bool   `json:"bank_account" jsonschema:"importa também a conta (pix, débito, boletos, receitas); false = só o cartão"`
-	Reviewed    bool   `json:"reviewed" jsonschema:"primeira importação revisada; false = nada é importado até import_open_finance"`
 	SyncedAt    string `json:"synced_at,omitempty" jsonschema:"última sincronização bem-sucedida (RFC 3339)"`
 	Error       string `json:"error,omitempty" jsonschema:"erro da última tentativa"`
 }
@@ -36,7 +35,7 @@ func (t *tools) listOpenFinance(ctx context.Context, _ *mcp.CallToolRequest, _ s
 		return nil, out, toolErr(err)
 	}
 	for _, it := range items {
-		o := ofItemOut{ID: it.ID, Bank: it.Connector, Status: it.Status, Reviewed: it.Confirmed, BankAccount: it.BankEnabled, Error: it.SyncError}
+		o := ofItemOut{ID: it.ID, Bank: it.Connector, Status: it.Status, BankAccount: it.BankEnabled, Error: it.SyncError}
 		if !it.ImportFrom.IsZero() {
 			o.ImportFrom = it.ImportFrom.Format("2006-01-02")
 		}
@@ -54,7 +53,6 @@ type ofSyncItemOut struct {
 	Status     string `json:"status"`
 	Imported   int    `json:"imported"`
 	Recurrence int    `json:"recurrence" jsonschema:"dos importados, quantos confirmaram uma ocorrência prevista de recorrência"`
-	Waiting    bool   `json:"waiting,omitempty" jsonschema:"primeira importação ainda não revisada: nada foi importado (use preview_open_finance e import_open_finance)"`
 	Discarded  int    `json:"discarded,omitempty" jsonschema:"desconsiderados pelo usuário"`
 	Skipped    int    `json:"skipped" jsonschema:"ignorados de propósito: pagamento da fatura pela conta, transferências entre contas próprias, estornos e pagamentos do cartão"`
 	Duplicates int    `json:"duplicates" jsonschema:"já estavam no app (lançados à mão ou por fatura)"`
@@ -81,7 +79,7 @@ func (t *tools) syncOpenFinance(ctx context.Context, _ *mcp.CallToolRequest, _ s
 
 func syncItemOut(it app.OFItemSync) ofSyncItemOut {
 	return ofSyncItemOut{ID: it.ID, Bank: it.Connector, Status: it.Status, Imported: it.Imported, Recurrence: it.Recurrence,
-		Waiting: it.Waiting, Discarded: it.Discarded, Skipped: it.Skipped, Duplicates: it.Duplicates, Error: it.Error}
+		Discarded: it.Discarded, Skipped: it.Skipped, Duplicates: it.Duplicates, Error: it.Error}
 }
 
 type ofIDIn struct {
