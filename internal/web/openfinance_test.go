@@ -64,7 +64,7 @@ func TestOpenFinanceWeb(t *testing.T) {
 	}
 	// allowed, but the connect button only after her own Pluggy account
 	pg := string(mustGet(t, client, ts.URL+"/perfil/open-finance"))
-	if !strings.Contains(pg, "Sua conta Pluggy") || strings.Contains(pg, "Conectar banco") {
+	if !strings.Contains(pg, "Conecte sua conta Pluggy") || strings.Contains(pg, "Conectar banco") {
 		t.Fatal("asks for the Pluggy account first")
 	}
 	res, _ := client.PostForm(ts.URL+"/config/pluggy", url.Values{"client_id": {"client-0001"}, "client_secret": {"sk-secret"}})
@@ -76,7 +76,7 @@ func TestOpenFinanceWeb(t *testing.T) {
 		t.Fatalf("page: %v %v", res.StatusCode, err)
 	}
 	body, _ := io.ReadAll(res.Body)
-	if !strings.Contains(string(body), "configurada · …0001") || strings.Contains(string(body), "sk-secret") || !strings.Contains(string(body), "Conectar banco") {
+	if !strings.Contains(string(body), "ativa · …0001") || strings.Contains(string(body), "sk-secret") || !strings.Contains(string(body), "Conectar banco") {
 		t.Fatal("account shown as configured, without the secret, with the connect button")
 	}
 	csp := res.Header.Get("Content-Security-Policy")
@@ -104,8 +104,8 @@ func TestOpenFinanceWeb(t *testing.T) {
 		t.Fatalf("link: %d %s", res.StatusCode, res.Header.Get("Location"))
 	}
 	p := string(mustGet(t, client, ts.URL+"/perfil/open-finance"))
-	if !strings.Contains(p, "Itaú") || !strings.Contains(p, "todo o histórico") || !strings.Contains(p, "o que vem a seguir") ||
-		!strings.Contains(p, `data-of-item="item-0000001"`) || !strings.Contains(p, "só cartão") || !strings.Contains(p, "Incluir conta") {
+	if !strings.Contains(p, "Itaú") || !strings.Contains(p, "O que vem a seguir") ||
+		!strings.Contains(p, `data-of-item="item-0000001"`) || !strings.Contains(p, "só cartão") || !strings.Contains(p, "Incluir conta corrente") {
 		t.Fatal("connection not listed, cards only")
 	}
 	// the preview shows what the account would bring, with a discard box
@@ -132,7 +132,7 @@ func TestOpenFinanceWeb(t *testing.T) {
 	if res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("unlink: %d", res.StatusCode)
 	}
-	if p := string(mustGet(t, client, ts.URL+"/perfil/open-finance")); strings.Contains(p, "Sincronizar agora") {
+	if p := string(mustGet(t, client, ts.URL+"/perfil/open-finance")); strings.Contains(p, "Itaú") {
 		t.Fatal("still listed after unlink")
 	}
 }

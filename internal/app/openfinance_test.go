@@ -146,7 +146,7 @@ func TestOpenFinanceLink(t *testing.T) {
 	sealer := testSealer(t)
 	owner := New(pool.Ledger(l1).WithUser(u.ID), time.UTC).withClock(clock)
 	owner.SetOpenFinanceAccess(true, func(string, string) OpenFinance { return f }, sealer)
-	if err := owner.SaveOpenFinanceCredentials("client-0001", "sk-secret"); err != nil {
+	if _, err := owner.SaveOpenFinanceCredentials("client-0001", "sk-secret"); err != nil {
 		t.Fatal(err)
 	}
 	a := NewApp(pool, time.UTC)
@@ -354,8 +354,9 @@ func TestPluggyClient(t *testing.T) {
 
 	p := NewPluggy("id", "secret")
 	ctx := context.Background()
-	if p.ClientUserID(1) == p.ClientUserID(2) || p.ClientUserID(1) != NewPluggy("x", "secret").ClientUserID(1) {
-		t.Fatal("client user id must be per ledger and stable")
+	// per ledger and per application; rotating the secret keeps it
+	if p.ClientUserID(1) == p.ClientUserID(2) || p.ClientUserID(1) != NewPluggy("id", "rotated").ClientUserID(1) || p.ClientUserID(1) == NewPluggy("other", "secret").ClientUserID(1) {
+		t.Fatal("client user id must be per ledger, per application and survive a secret rotation")
 	}
 	tok, err := p.ConnectToken(ctx, p.ClientUserID(7), "")
 	if err != nil || tok != "ct-"+p.ClientUserID(7) {
@@ -728,7 +729,7 @@ func TestOpenFinanceCredentials(t *testing.T) {
 	s := New(pool.Ledger(l1), time.UTC).withClock(clock)
 	// not allowed: nothing works, with a message that says why
 	s.SetOpenFinanceAccess(false, factory, sealer)
-	mustInvalid(t, s.SaveOpenFinanceCredentials("client-0001", "sk"), "não está liberado")
+	mustInvalid(t, errOf(s.SaveOpenFinanceCredentials("client-0001", "sk")), "não está liberado")
 	if s.OpenFinanceEnabled() {
 		t.Fatal("enabled without permission")
 	}
@@ -739,11 +740,11 @@ func TestOpenFinanceCredentials(t *testing.T) {
 	}
 	_, err := s.LinkOpenFinance("item-00000001", time.Time{})
 	mustInvalid(t, err, "cadastre a sua conta Pluggy")
-	mustInvalid(t, s.SaveOpenFinanceCredentials("x", "sk"), "client id inválido")
+	mustInvalid(t, errOf(s.SaveOpenFinanceCredentials("x", "sk")), "client id inválido")
 	f.badCreds = true
-	mustInvalid(t, s.SaveOpenFinanceCredentials("client-0001", "sk"), "recusou")
+	mustInvalid(t, errOf(s.SaveOpenFinanceCredentials("client-0001", "sk")), "recusou")
 	f.badCreds = false
-	if err := s.SaveOpenFinanceCredentials("client-0001", "sk-secret"); err != nil {
+	if _, err := s.SaveOpenFinanceCredentials("client-0001", "sk-secret"); err != nil {
 		t.Fatal(err)
 	}
 	c, ok, _ := pool.Ledger(l1).OpenFinanceCredentials()
@@ -774,9 +775,39 @@ func TestOpenFinanceCredentials(t *testing.T) {
 	if _, err := s2.LinkOpenFinance("item-00000001", time.Time{}); err != nil {
 		t.Fatal(err)
 	}
-	mustInvalid(t, s2.SaveOpenFinanceCredentials("client-0002", "sk-2"), "desconecte os bancos")
+	mustInvalid(t, errOf(s2.SaveOpenFinanceCredentials("client-0002", "sk-2")), "desconecte os bancos")
 	mustInvalid(t, s2.DeleteOpenFinanceCredentials(), "desconecte os bancos")
-	if err := s2.SaveOpenFinanceCredentials("client-0001", "sk-rotated"); err != nil {
+	if _, err := s2.SaveOpenFinanceCredentials("client-0001", "sk-rotated"); err != nil {
 		t.Fatalf("same account, new secret: %v", err)
+	}
+}
+
+func errOf(_ int, err error) error { return err }
+
+// A connection made by another Pluggy account (the server's, before each
+// person had their own) is flagged when the wallet saves its own account,
+// and can be removed without asking Pluggy (that account can't see it).
+func TestOpenFinanceOrphanConnection(t *testing.T) {
+	s := newSvc(t)
+	f := newFakeOF()
+	s.SetOpenFinanceAccess(true, func(string, string) OpenFinance { return f }, testSealer(t))
+	if _, _, err := s.st.AddOpenFinanceItem("item-velho-00000001", "MeuPluggy", "UPDATED", time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	orphans, err := s.SaveOpenFinanceCredentials("client-0001", "sk")
+	if err != nil || orphans != 1 {
+		t.Fatalf("save: %d %v", orphans, err)
+	}
+	items, _ := s.OpenFinanceItems()
+	if items[0].SyncError != OFOrphanMsg {
+		t.Fatalf("flag: %+v", items[0])
+	}
+	// a sync says the same, not a raw 404
+	res, _ := s.SyncOpenFinance()
+	if res.Items[0].Error != OFOrphanMsg {
+		t.Fatalf("sync error: %q", res.Items[0].Error)
+	}
+	if err := s.UnlinkOpenFinance(items[0].ID); err != nil || len(f.deleted) != 0 {
+		t.Fatalf("unlink orphan: %v %v", err, f.deleted)
 	}
 }
