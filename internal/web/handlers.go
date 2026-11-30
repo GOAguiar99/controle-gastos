@@ -99,7 +99,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_, hasData, _ := svcOf(r).Store().FirstTxDate()
-	budget, err := svcOf(r).Budget(sel)
+	budget, err := svcOf(r).Budget(0) // the budget is always now: purchases, not the month on screen
 	if err != nil {
 		s.fail(w, err)
 		return

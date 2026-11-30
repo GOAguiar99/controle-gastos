@@ -175,7 +175,14 @@ func TestHomeBudgetAndNav(t *testing.T) {
 		t.Fatalf("save from home: %d %s", res.StatusCode, res.Header.Get("Location"))
 	}
 	home = string(mustGet(t, client, ts.URL+"/"))
-	if !strings.Contains(home, "Esta semana") || !strings.Contains(home, "meta "+string(brl(700000))) || !strings.Contains(home, "Projeção") {
-		t.Fatal("budget hero missing")
+	for _, want := range []string{"Orçamento", "· compras", "Semana", "16/11–22/11", "meta " + string(brl(700000)), "Projeção", "Caixa", "Saídas"} {
+		if !strings.Contains(home, want) {
+			t.Errorf("home: missing %q", want)
+		}
+	}
+	// the month selector moves the cash block only: the budget stays on now
+	sep := string(mustGet(t, client, ts.URL+"/?mes=2026-09"))
+	if !strings.Contains(sep, "16/11–22/11") || !strings.Contains(strings.ToLower(sep), "compras de novembro") {
+		t.Error("the budget followed the month selector")
 	}
 }

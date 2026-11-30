@@ -1,15 +1,6 @@
 {{define "content"}}
 <div class="page-head">
-  <div>
-    <h1>Início</h1>
-    <p class="muted">{{.Month.LongLabel}}</p>
-  </div>
-  <form class="month-nav" method="get" action="/">
-    <a class="btn ghost" href="/?mes={{.Prev}}" aria-label="Mês anterior">‹</a>
-    <input type="month" name="mes" value="{{.Month}}" data-autosubmit>
-    <a class="btn ghost" href="/?mes={{.Next}}" aria-label="Próximo mês">›</a>
-    {{if ne .Month .Current}}<a class="btn ghost small" href="/">Hoje</a>{{end}}
-  </form>
+  <div><h1>Início</h1></div>
 </div>
 
 {{if .Welcome}}
@@ -22,40 +13,56 @@
 </section>
 {{end}}
 
-{{with .Budget}}{{if .Set}}
-<section class="budget-hero">
-  {{if not .Closed}}
-  <article class="card budget-week{{if neg .WeekRemaining}} over{{end}}">
-    <span class="kpi-label">Esta semana <small class="muted">{{dm .WeekStart}}–{{dm .WeekEnd}}</small></span>
-    <strong class="budget-big {{if neg .WeekRemaining}}negc{{end}}">{{brl .WeekRemaining}}</strong>
-    <span class="kpi-sub">{{if neg .WeekRemaining}}acima do limite{{else}}resta{{end}} · gasto {{brl .WeekSpent}} de {{brl .WeekLimit}}</span>
-    <div class="meter{{if gt .WeekSpent .WeekLimit}} over{{end}}"><span style="width: {{barPct .WeekSpent .WeekLimit}}%"></span></div>
-  </article>
-  {{end}}
-  <article class="card budget-month{{if .Over}} over{{end}}">
-    <span class="kpi-label">{{if .Closed}}{{.Month.Label}}{{else}}Mês{{end}} <button type="button" class="link small" data-dialog-open="dlg-meta" title="Mudar a meta">meta {{brl .Target}}</button></span>
-    <strong class="budget-big {{if neg .Remaining}}negc{{end}}">{{brl .Remaining}}</strong>
-    <span class="kpi-sub">{{if neg .Remaining}}acima da meta{{else}}resta{{end}} · gasto {{brl .Spent}}</span>
-    <div class="meter{{if gt .Spent .Target}} over{{end}}"><span style="width: {{barPct .Spent .Target}}%"></span></div>
-    {{if not .Closed}}<span class="kpi-sub{{if .Over}} warn-text{{end}}">Projeção {{brl .Projected}}{{if .Over}} · passa da meta{{end}}</span>{{end}}
-  </article>
+<section class="home-block" aria-labelledby="orc-t">
+  <div class="block-head">
+    <h2 id="orc-t">Orçamento <span class="muted">· compras</span></h2>
+    <span class="hint">pela data da compra; no cartão, antes da fatura</span>
+  </div>
+  {{with .Budget}}{{if .Set}}
+  <div class="budget-hero">
+    <article class="card budget-week{{if .WeekOver}} over{{end}}">
+      <span class="kpi-label">Semana <small class="muted">{{dm .WeekStart}}–{{dm .WeekEnd}}</small></span>
+      {{if .WeekOver}}<strong class="budget-big negc">{{brl (abs .WeekRemaining)}} <small>acima</small></strong>
+      {{else}}<strong class="budget-big">{{brl .WeekRemaining}} <small>resta</small></strong>{{end}}
+      <span class="kpi-sub">gasto {{brl .WeekSpent}} de {{brl .WeekQuota}}</span>
+      <div class="meter{{if .WeekOver}} over{{end}}"><span style="width: {{barPct .WeekSpent .WeekQuota}}%"></span></div>
+    </article>
+    <article class="card budget-month{{if neg .Remaining}} over{{end}}">
+      <span class="kpi-label">Compras de {{.Month.LongLabel}} <button type="button" class="link small" data-dialog-open="dlg-meta" title="Mudar a meta">meta {{brl .Target}}</button></span>
+      {{if neg .Remaining}}<strong class="budget-big negc">{{brl (abs .Remaining)}} <small>acima</small></strong>
+      {{else}}<strong class="budget-big">{{brl .Remaining}} <small>resta</small></strong>{{end}}
+      <span class="kpi-sub">gasto {{brl .Spent}} de {{brl .Target}}</span>
+      <div class="meter{{if gt .Spent .Target}} over{{end}}"><span style="width: {{barPct .Spent .Target}}%"></span></div>
+      <span class="kpi-sub{{if .Over}} warn-text{{end}}">Projeção {{brl .Projected}}{{if .Over}} · passa da meta{{end}}</span>
+    </article>
+  </div>
+  {{else}}
+  <div class="card budget-empty">
+    <span>Defina uma meta mensal de compras para ver quanto ainda dá para gastar na semana.</span>
+    <a class="btn small primary" href="/perfil/preferencias#orcamento" data-dialog-open="dlg-meta">Definir meta</a>
+  </div>
+  {{end}}{{end}}
 </section>
-{{else}}
-<section class="card budget-empty">
-  <span>Defina uma meta mensal para ver quanto ainda dá para gastar na semana.</span>
-  <a class="btn small primary" href="/perfil/preferencias#orcamento" data-dialog-open="dlg-meta">Definir meta</a>
-</section>
-{{end}}{{end}}
 
-<section class="kpis kpis-3">
+<section class="home-block" aria-labelledby="caixa-t">
+  <div class="block-head">
+    <h2 id="caixa-t">Caixa <span class="muted">· {{.Month.LongLabel}}</span></h2>
+    <form class="month-nav" method="get" action="/">
+      <a class="btn ghost" href="/?mes={{.Prev}}" aria-label="Mês anterior">‹</a>
+      <input type="month" name="mes" value="{{.Month}}" data-autosubmit aria-label="Mês do caixa">
+      <a class="btn ghost" href="/?mes={{.Next}}" aria-label="Próximo mês">›</a>
+      {{if ne .Month .Current}}<a class="btn ghost small" href="/">Hoje</a>{{end}}
+    </form>
+  </div>
+<div class="kpis kpis-3">
   <article class="kpi">
-    <span class="kpi-label">Receitas</span>
+    <span class="kpi-label">Entradas</span>
     <strong class="kpi-value pos">{{brl .Sum.Income}}</strong>
   </article>
   <article class="kpi">
-    <span class="kpi-label">Gastos</span>
+    <span class="kpi-label">Saídas</span>
     <strong class="kpi-value negc">{{brl .Sum.Expense}}</strong>
-    <span class="kpi-sub">Sobra <span class="{{if neg .Sum.Balance}}negc{{end}}">{{brl .Sum.Balance}}</span></span>
+    <span class="kpi-sub">inclui a fatura que vence em {{.Month.Label}} · sobra <span class="{{if neg .Sum.Balance}}negc{{end}}">{{brl .Sum.Balance}}</span></span>
   </article>
   <article class="kpi cash">
     <span class="kpi-label">Caixa hoje <button type="button" class="link small" data-dialog-open="dlg-caixa">atualizar</button></span>
@@ -63,6 +70,7 @@
     {{if .Snap.Set}}<span class="kpi-sub">Informado {{brl .Snap.Amount}} em {{dm .Snap.Date}}</span>
     {{else}}<span class="kpi-sub warn-text">Informe o saldo atual</span>{{end}}
   </article>
+</div>
 </section>
 
 <dialog id="dlg-caixa" class="dlg" aria-labelledby="dlg-caixa-t">

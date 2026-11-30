@@ -1040,3 +1040,11 @@ details.more-details[open] > summary { margin-bottom: 12px; }
 dialog.dlg { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: inherit; padding: 20px; width: min(420px, calc(100vw - 32px)); box-shadow: var(--shadow); }
 dialog.dlg::backdrop { background: rgba(0, 0, 0, .35); }
 dialog.dlg h2 { margin: 0 0 8px; font-size: 1.1rem; }
+
+/* Início: blocos Orçamento (compras) e Caixa (mês escolhido) */
+.home-block { margin-bottom: 20px; }
+.block-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0 0 10px; }
+.block-head h2 { margin: 0; font-size: 1.05rem; }
+.block-head .month-nav { margin-left: auto; }
+.budget-big small { font-size: .9rem; font-weight: 500; color: var(--muted); }
+.budget-big.negc small { color: inherit; }

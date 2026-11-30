@@ -421,9 +421,15 @@ var funcs = template.FuncMap{
 	"iso":     func(t time.Time) string { return t.Format("2006-01-02") },
 	"weekday": func(t time.Time) string { return weekdays[t.Weekday()] },
 	"neg":     func(v int64) bool { return v < 0 },
-	"json":    func(v any) (template.JS, error) { b, err := json.Marshal(v); return template.JS(b), err },
-	"add":     func(a, b int) int { return a + b },
-	"sub":     func(a, b int64) int64 { return a - b },
+	"abs": func(v int64) int64 {
+		if v < 0 {
+			return -v
+		}
+		return v
+	},
+	"json": func(v any) (template.JS, error) { b, err := json.Marshal(v); return template.JS(b), err },
+	"add":  func(a, b int) int { return a + b },
+	"sub":  func(a, b int64) int64 { return a - b },
 	// pctNum prints a percentage without trailing zeros, with a comma: 120 / 12,5
 	"pctNum": func(f float64) string {
 		return strings.Replace(strconv.FormatFloat(math.Round(f*10)/10, 'f', -1, 64), ".", ",", 1)

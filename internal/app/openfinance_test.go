@@ -251,7 +251,7 @@ func TestOpenFinanceSync(t *testing.T) {
 		t.Fatalf("category from history: %+v", e)
 	}
 	// parcel 2 is dated a month after the purchase, like the app's own parcels
-	if e := got["Loja X 2/5"]; e.Payment != finance.Credit || !e.Date.Equal(d("2026-12-07")) {
+	if e := got["Loja X 2/5"]; e.Payment != finance.Credit || !e.Date.Equal(d("2026-12-07")) || e.InstallmentN != 2 || e.InstallmentOf != 5 {
 		t.Fatalf("card parcel: %+v", e)
 	}
 	if _, ok := got["Pagamento de fatura Nubank"]; ok {

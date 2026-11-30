@@ -2,81 +2,85 @@ package finance
 
 import "time"
 
-// Budget is the wallet's day-to-day spending against a monthly target, with a
-// Monday–Sunday weekly limit in which what is left over carries forward.
+// Budget is the wallet's day-to-day purchases against a monthly target, with
+// a fixed quota for each full Monday–Sunday week.
 //
-// Day-to-day spending is Entry.Variable() (fixed bills, recurrences, debt
-// payments and renovation stay out), counted on the purchase date (Entry.Date),
-// not on the fatura due date: the budget follows how the money is spent.
+// It looks at purchases, not cash: Entry.Variable() spending (fixed bills,
+// recurrences, debt payments and renovation stay out) on the purchase date
+// (Entry.Date), so a card purchase counts in the week it was made, not when
+// its fatura is paid. A parcelled purchase counts its whole value on the
+// purchase date (budgetAmount).
 type Budget struct {
 	Month     Month
-	Target    int64 // meta do mês
-	Spent     int64 // gasto do dia a dia no mês até hoje
-	Remaining int64 // Target - Spent (negativo = estourou)
+	Target    int64 // meta do mês (compras do dia a dia)
+	Spent     int64 // compras do mês até hoje
+	Remaining int64 // Target - Spent (negativo = acima da meta)
 
-	// The current week, clipped to the month (the first and last weeks of a
-	// month can be shorter).
+	// The current week, Monday to Sunday, whole (it may span two months).
 	WeekStart, WeekEnd time.Time
-	WeekLimit          int64 // o que sobrava da meta no início da semana, dividido pelos dias restantes
-	WeekSpent          int64
-	WeekRemaining      int64
+	WeekQuota          int64 // cota fixa: Target × 12 ÷ 52
+	WeekSpent          int64 // compras da semana até hoje
+	WeekRemaining      int64 // WeekQuota - WeekSpent (negativo = acima da cota)
 
 	Projected int64 // fechamento estimado do mês no ritmo atual
 	Over      bool  // a projeção passa da meta
-	Closed    bool  // mês já encerrado: Projected = Spent
+	WeekOver  bool  // a semana passou da cota
+	Closed    bool  // mês já encerrado: sem semana, Projected = Spent
 }
+
+// WeekQuota is a month target spread over the weeks of a year.
+func WeekQuota(target int64) int64 { return target * 12 / 52 }
 
 // minPaceDays: before this many days of the month, the pace is too noisy and
 // the projection leans on the usual monthly spending (baseline).
 const minPaceDays = 3
 
-// ComputeBudget computes the budget of today's month. baseline is the usual
-// monthly day-to-day spending (0 = unknown), used early in the month.
-//
-// Weekly limit: (Target − spent before the week) × days of the week in the
-// month ÷ days left in the month from the week's start. Spending less one
-// week makes the next ones larger; spending more makes them smaller.
+// budgetAmount is what a purchase weighs in the budget: a parcelled purchase
+// weighs its whole value on parcel 1 (the purchase date) and nothing on the
+// other parcels, so the decision counts once, when it was made. Parcels of a
+// purchase made before the app knew it (a group starting after parcel 1, from
+// an imported fatura) do not count.
+func budgetAmount(e Entry) int64 {
+	switch {
+	case e.InstallmentOf <= 1:
+		return e.Amount
+	case e.InstallmentN == 1:
+		return e.Amount * int64(e.InstallmentOf)
+	}
+	return 0
+}
+
+// ComputeBudget computes the budget of today's month and week. baseline is
+// the usual monthly day-to-day spending (0 = unknown), used early in the
+// month for the projection.
 func ComputeBudget(entries []Entry, target int64, today time.Time, baseline int64) Budget {
 	today = DateOnly(today)
 	m := MonthOf(today)
 	first, last := m.First(), m.Last()
-	b := Budget{Month: m, Target: target}
+	b := Budget{Month: m, Target: target, WeekQuota: WeekQuota(target)}
 
-	// Monday of today's week, clipped to the month
-	ws := today.AddDate(0, 0, -((int(today.Weekday()) + 6) % 7))
-	we := ws.AddDate(0, 0, 6)
-	if ws.Before(first) {
-		ws = first
-	}
-	if we.After(last) {
-		we = last
-	}
-	b.WeekStart, b.WeekEnd = ws, we
+	ws := today.AddDate(0, 0, -((int(today.Weekday()) + 6) % 7)) // Monday
+	b.WeekStart, b.WeekEnd = ws, ws.AddDate(0, 0, 6)
 
-	var before int64 // spent in the month before the week
 	for _, e := range entries {
 		if !e.Variable() || e.Projected {
 			continue
 		}
 		d := DateOnly(e.Date)
-		if d.Before(first) || d.After(today) {
+		if d.After(today) {
 			continue
 		}
-		b.Spent += e.Amount
-		if d.Before(ws) {
-			before += e.Amount
-		} else {
-			b.WeekSpent += e.Amount
+		v := budgetAmount(e)
+		if !d.Before(first) {
+			b.Spent += v
+		}
+		if !d.Before(ws) {
+			b.WeekSpent += v
 		}
 	}
 	b.Remaining = target - b.Spent
-
-	daysLeft := int64(last.Sub(ws).Hours()/24) + 1
-	weekDays := int64(we.Sub(ws).Hours()/24) + 1
-	if left := target - before; left > 0 && daysLeft > 0 {
-		b.WeekLimit = left * weekDays / daysLeft
-	}
-	b.WeekRemaining = b.WeekLimit - b.WeekSpent
+	b.WeekRemaining = b.WeekQuota - b.WeekSpent
+	b.WeekOver = b.WeekRemaining < 0
 
 	days := int64(last.Day())
 	elapsed := int64(today.Day())
@@ -93,11 +97,17 @@ func ComputeBudget(entries []Entry, target int64, today time.Time, baseline int6
 	return b
 }
 
-// PastBudget is the budget of a closed month (or one not started): spending
+// PastBudget is the budget of a closed month (or one not started): purchases
 // over the whole month, no week.
 func PastBudget(entries []Entry, target int64, m Month) Budget {
-	b := ComputeBudget(entries, target, m.Last(), 0)
+	var in []Entry
+	for _, e := range entries { // only the month's purchases (no spill from the week before)
+		if MonthOf(e.Date) == m {
+			in = append(in, e)
+		}
+	}
+	b := ComputeBudget(in, target, m.Last(), 0)
 	b.Closed = true
-	b.WeekStart, b.WeekEnd, b.WeekLimit, b.WeekSpent, b.WeekRemaining = time.Time{}, time.Time{}, 0, 0, 0
+	b.WeekStart, b.WeekEnd, b.WeekSpent, b.WeekRemaining, b.WeekOver = time.Time{}, time.Time{}, 0, 0, false
 	return b
 }
