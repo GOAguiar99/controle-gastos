@@ -672,8 +672,11 @@ func isInvestment(category, desc string) bool {
 // purchases from merchants the wallet has no history with. Only categories
 // that exist in the wallet are used.
 var pluggyCategories = map[string]string{
-	"groceries": "Alimentação", "eating out": "Alimentação", "food delivery": "Alimentação", "bakery": "Alimentação",
-	"supermarkets": "Alimentação", "restaurants": "Alimentação",
+	// food is split like Pluggy's: groceries, eating out and delivery (a
+	// wallet without these categories falls back to Alimentação)
+	"groceries": "Mercado", "supermarkets": "Mercado", "bakery": "Mercado",
+	"eating out": "Comer fora", "restaurants": "Comer fora", "bars": "Comer fora",
+	"food delivery":         "Delivery",
 	"taxi and ride-hailing": "Transporte", "gas stations": "Transporte", "parking": "Transporte", "vehicle maintenance": "Transporte",
 	"public transportation": "Transporte", "tolls": "Transporte", "transportation": "Transporte", "vehicle insurance": "Transporte",
 	"pharmacy": "Saúde", "optometry": "Saúde", "hospital clinics and labs": "Saúde", "dentist": "Saúde", "health insurance": "Saúde",
@@ -681,7 +684,7 @@ var pluggyCategories = map[string]string{
 	"housing": "Moradia", "houseware": "Moradia", "rent": "Moradia", "home improvement": "Moradia",
 	"electricity": "Luz", "gas": "Gás", "water": "Moradia", "internet": "Internet", "telecommunications": "Internet",
 	"cinema, theater and concerts": "Lazer", "leisure": "Lazer", "travel": "Lazer", "tourism": "Lazer", "lodging": "Lazer",
-	"airport and airlines": "Lazer", "entertainment": "Lazer", "gaming": "Lazer", "bars": "Lazer",
+	"airport and airlines": "Lazer", "entertainment": "Lazer", "gaming": "Lazer",
 	"digital services": "Assinaturas", "video streaming": "Assinaturas", "music streaming": "Assinaturas", "mobile": "Assinaturas",
 	"clothing": "Compras", "shopping": "Compras", "electronics": "Compras", "online shopping": "Compras", "pet supplies and vet": "Compras",
 	"bookstore": "Educação", "education": "Educação", "school": "Educação", "university": "Educação", "online courses": "Educação",
@@ -690,14 +693,24 @@ var pluggyCategories = map[string]string{
 	"salary": "Salário",
 }
 
+// pluggyFallback is the category to use when the wallet doesn't have the
+// mapped one (the food split is newer than many wallets).
+var pluggyFallback = map[string]string{"Mercado": "Alimentação", "Comer fora": "Alimentação", "Delivery": "Alimentação"}
+
 // pluggyCategory is the wallet category for a Pluggy category, if both exist.
 func (s *Service) pluggyCategory(kind finance.Kind, category string) (db.Category, bool) {
 	name, ok := pluggyCategories[fold(category)]
 	if !ok {
 		return db.Category{}, false
 	}
-	c, ok, err := s.findCategory(kind, name)
-	return c, ok && err == nil
+	if c, ok, err := s.findCategory(kind, name); err == nil && ok {
+		return c, true
+	}
+	if fb, ok := pluggyFallback[name]; ok {
+		c, ok, err := s.findCategory(kind, fb)
+		return c, ok && err == nil
+	}
+	return db.Category{}, false
 }
 
 // ofWindow is how far apart (days) a bank date and the date already in the

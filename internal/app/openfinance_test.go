@@ -971,3 +971,22 @@ func TestOpenFinanceCardDatesApart(t *testing.T) {
 		}
 	}
 }
+
+// Food is split like Pluggy's (Mercado, Comer fora, Delivery); a wallet
+// without those categories keeps using Alimentação.
+func TestPluggyFoodCategories(t *testing.T) {
+	s := newSvc(t)
+	if c, ok := s.pluggyCategory(finance.Expense, "Eating out"); !ok || c.Name != "Alimentação" {
+		t.Fatalf("fallback: %+v %v", c, ok)
+	}
+	for _, n := range []string{"Mercado", "Comer fora", "Delivery"} {
+		if _, err := s.AddCategory(n, finance.Expense); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for pluggy, want := range map[string]string{"Groceries": "Mercado", "Eating out": "Comer fora", "Food delivery": "Delivery", "Bakery": "Mercado"} {
+		if c, ok := s.pluggyCategory(finance.Expense, pluggy); !ok || c.Name != want {
+			t.Errorf("%s → %+v", pluggy, c)
+		}
+	}
+}
