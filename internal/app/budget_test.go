@@ -33,11 +33,11 @@ func TestBudgetService(t *testing.T) {
 		t.Fatal(err)
 	}
 	// the rent recurrence (projected) stays out; the rest is day-to-day
-	if b.Spent != 420000 || b.WeekSpent != 20000 || !b.WeekStart.Equal(d("2026-11-16")) {
+	if b.Spent != 420000 || b.WeekSpent != 20000 || !b.WeekStart.Equal(d("2026-11-16")) || !b.WeekEnd.Equal(d("2026-11-22")) {
 		t.Fatalf("budget: %+v", b)
 	}
-	if b.WeekLimit != (700000-400000)*7/15 {
-		t.Fatalf("week limit: %d", b.WeekLimit)
+	if b.WeekQuota != 700000*12/52 || b.WeekRemaining != 700000*12/52-20000 {
+		t.Fatalf("week quota: %+v", b)
 	}
 	past, _ := s.Budget(finance.MonthOf(d("2026-10-01")))
 	if !past.Closed || past.Spent != 0 {

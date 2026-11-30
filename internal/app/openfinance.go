@@ -780,6 +780,9 @@ func (s *Service) decide(cands []ofCand) ([]OFRow, error) {
 			return nil, err
 		}
 		row.ExternalID = c.ext
+		if c.total > 0 { // the budget counts a parcelled purchase once, on parcel 1
+			row.InstallmentN, row.InstallmentOf = c.n, c.total
+		}
 		r.Status, r.row = OFNew, row
 		rows = append(rows, r)
 	}

@@ -51,12 +51,15 @@ que clientes conectados antes de um deploy não quebrem.
 
 ## Orçamento
 
-Meta mensal do **gasto do dia a dia** da carteira (Perfil → Preferências → Orçamento, ou `set_budget`), compartilhada
-por todos os membros. Fora da conta: contas fixas e recorrências, pagamentos de dívida e a categoria Reforma; as compras
-do cartão contam pela **data da compra** (não pela fatura). A semana vai de segunda a domingo, recortada no mês, e o
-limite dela é o que sobrava da meta no início da semana dividido pelos dias restantes do mês: gastar menos numa semana
-aumenta as seguintes. A projeção do mês segue o ritmo atual (nos 2 primeiros dias, o gasto usual completa o resto).
-Cálculo em `internal/finance/budget.go`.
+Meta mensal das **compras do dia a dia** da carteira (no Início, "meta", ou Perfil → Preferências, ou `set_budget`),
+compartilhada por todos os membros. O orçamento olha **compras, não caixa**: cada compra conta na data em que foi feita
+(no cartão, antes da fatura), e uma compra parcelada conta o **valor total no dia da compra** (as parcelas seguintes e as
+de compras anteriores ao app não contam). Fora da conta: contas fixas e recorrências, pagamentos de dívida e a
+categoria Reforma. Cada semana de segunda a domingo (inteira, mesmo cruzando o mês) tem uma **cota fixa** de
+meta × 12 ÷ 52; uma semana ruim não zera as seguintes, e o mês mostra à parte quanto passou da meta e a projeção.
+
+No Início, o bloco "Orçamento · compras" é sempre a semana e o mês atuais; o bloco "Caixa" segue o mês escolhido e conta
+o cartão no mês em que a fatura vence. Cálculo em `internal/finance/budget.go`.
 
 ## Open Finance (Pluggy)
 

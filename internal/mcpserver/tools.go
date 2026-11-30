@@ -58,7 +58,7 @@ func (t *tools) register(s *mcp.Server) {
 	addTool(s, &mcp.Tool{Name: "list_debts", Annotations: readOnly,
 		Description: "Dívidas e financiamentos com saldo atual, pagamentos e, para SAC/Price, parcelas pagas e juros restantes."}, t.listDebts)
 	addTool(s, &mcp.Tool{Name: "get_budget", Annotations: readOnly,
-		Description: "Orçamento da carteira: meta mensal do gasto do dia a dia (sem contas fixas, recorrências, dívidas e Reforma; compras do cartão pela data da compra), quanto já foi gasto e quanto resta, o limite da semana (segunda a domingo; a sobra de uma semana vai para as seguintes) e a projeção de fechamento do mês."}, t.getBudget)
+		Description: "Orçamento da carteira, em compras (não em caixa): meta mensal das compras do dia a dia (sem contas fixas, recorrências, dívidas e Reforma), cada compra na data em que foi feita (cartão antes da fatura; parcelada pelo valor total no dia da compra), quanto já foi comprado e quanto resta, a cota fixa da semana de segunda a domingo (meta × 12 ÷ 52) e a projeção do mês."}, t.getBudget)
 	addTool(s, &mcp.Tool{Name: "get_limits", Annotations: readOnly,
 		Description: "Limites configurados (limite do cartão e sobra mínima mensal) e se o módulo de cartões está ligado."}, t.getLimits)
 	addTool(s, &mcp.Tool{Name: "list_cards", Annotations: readOnly,
