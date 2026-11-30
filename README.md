@@ -71,7 +71,10 @@ os bancos que já conectou em meu.pluggy.ai) e autoriza no app do banco. A parti
 - não entram: pendentes (entram quando confirmados), pagamento da fatura pela conta, transferências entre contas
   próprias (categoria da Pluggy, mesmo CPF/CNPJ ou o nome do titular do outro lado), aplicações e resgates de
   investimentos (o dinheiro continua no caixa), pagamentos e estornos do cartão, e nada anterior à data inicial;
-- sem histórico do estabelecimento, a categoria vem da categoria da Pluggy (Groceries → Alimentação etc.);
+- categoria: a memória de categorias (o que o usuário corrigiu) sempre vence; depois a categoria da Pluggy
+  (Groceries → Alimentação etc.), em geral mais precisa; depois o último lançamento com a mesma descrição; senão
+  Outros. Mudar a categoria de um lançamento importado (na fatura ou no formulário) ensina o estabelecimento, e
+  a sincronização nunca reescreve um lançamento já importado;
 - contra o que já está no app: a mesma parcela (N/total, ±5 centavos) ou o mesmo valor e tipo a até 3 dias é
   duplicado; um pagamento a até 7 dias e 10% de uma recorrência prevista confirma a ocorrência; compras do cartão
   num mês cuja fatura foi lançada como valor total ("Fatura cartão" sem cartão) ficam de fora e são reavaliadas
