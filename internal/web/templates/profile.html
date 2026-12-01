@@ -43,111 +43,117 @@
 
 {{if eq .Tab "preferencias"}}
 <section class="two-col">
-  <article class="card">
-    <div class="card-head"><h2>Limites</h2></div>
-    <form method="post" action="/config/limites" class="form">
-      <label>Limite mensal do cartão (R$)<input name="card_limit" value="{{money .Limits.CardLimit}}" inputmode="decimal" data-money></label>
-      <label>Meta de sobra mínima (R$)<input name="min_savings" value="{{money .Limits.MinSavings}}" inputmode="decimal" placeholder="0,00" data-money></label>
-      <button class="btn primary">Salvar</button>
-    </form>
-    <p class="hint">O limite do cartão vale para a soma dos gastos pagos no crédito no mês; o dashboard avisa quando passa dele.</p>
-  </article>
+  <div class="stack">
+    <article class="card">
+      <div class="card-head"><h2>Limites</h2></div>
+      <form method="post" action="/config/limites" class="form">
+        <label>Limite mensal do cartão (R$)<input name="card_limit" value="{{money .Limits.CardLimit}}" inputmode="decimal" data-money></label>
+        <label>Meta de sobra mínima (R$)<input name="min_savings" value="{{money .Limits.MinSavings}}" inputmode="decimal" placeholder="0,00" data-money></label>
+        <button class="btn primary">Salvar</button>
+      </form>
+      <p class="hint">O limite do cartão vale para a soma dos gastos pagos no crédito no mês; o dashboard avisa quando passa dele.</p>
+    </article>
 
-  <article class="card" id="orcamento">
-    <div class="card-head"><h2>Orçamento</h2></div>
-    <form method="post" action="/config/orcamento" class="form">
-      <label>Meta do mês (R$)<input name="budget" value="{{if .BudgetTarget}}{{money .BudgetTarget}}{{end}}" inputmode="decimal" placeholder="ex.: 7.000,00" data-money></label>
-      <button class="btn primary">Salvar</button>
-    </form>
-    <p class="hint">Gasto do dia a dia (sem contas fixas, dívidas e Reforma). A semana vai de segunda a domingo e o que sobra passa para as seguintes. Vazio desliga.</p>
-  </article>
+    <article class="card" id="orcamento">
+      <div class="card-head"><h2>Orçamento</h2></div>
+      <form method="post" action="/config/orcamento" class="form">
+        <label>Meta do mês (R$)<input name="budget" value="{{if .BudgetTarget}}{{money .BudgetTarget}}{{end}}" inputmode="decimal" placeholder="ex.: 7.000,00" data-money></label>
+        <button class="btn primary">Salvar</button>
+      </form>
+      <p class="hint">Gasto do dia a dia (sem contas fixas, dívidas e Reforma). A semana vai de segunda a domingo e o que sobra passa para as seguintes. Vazio desliga.</p>
+    </article>
 
-  <article class="card" id="contas">
-    <div class="card-head"><h2>Contas do caixa</h2>{{if .Cash.HasCDI}}<span class="muted">CDI {{pct2 .Cash.CDI}}% a.a. ({{dm .Cash.CDIAsOf}})</span>{{end}}</div>
-    <p class="hint">Onde está o seu dinheiro e quanto rende (bruto, em % do CDI). Com contas, "Atualizar caixa" pede o saldo de cada uma e a projeção soma o rendimento mês a mês.</p>
-    {{if .Cash.Accounts}}
-    <table class="grid compact">
-      <thead><tr><th>Conta</th><th>% do CDI</th><th class="num">Último saldo</th><th></th></tr></thead>
-      <tbody>
-      {{range .Cash.Accounts}}
-      <tr><td colspan="2">
-        <form method="post" action="/config/contas/{{.ID}}" class="inline-form tight">
-          <input name="name" value="{{.Name}}" aria-label="Nome da conta" required>
-          <input name="cdi_pct" value="{{pctNum .CDIPct}}" inputmode="decimal" size="5" aria-label="% do CDI de {{.Name}}">
-          <button class="btn small">Salvar</button>
-        </form></td>
-        <td class="num">{{brl .Balance}}{{if not (isZeroTime .BalanceDate)}} <small class="muted">{{dm .BalanceDate}}</small>{{end}}</td>
-        <td><form method="post" action="/config/contas/{{.ID}}/excluir" data-confirm="Excluir a conta {{.Name}}?"><button class="btn ghost small danger" aria-label="Excluir {{.Name}}">✕</button></form></td></tr>
+    <article class="card" id="contas">
+      <div class="card-head"><h2>Contas do caixa</h2>{{if .Cash.HasCDI}}<span class="muted">CDI {{pct2 .Cash.CDI}}% a.a. ({{dm .Cash.CDIAsOf}})</span>{{end}}</div>
+      <p class="hint">Onde está o seu dinheiro e quanto rende (bruto, em % do CDI). Com contas, "Atualizar caixa" pede o saldo de cada uma e a projeção soma o rendimento mês a mês.</p>
+      {{if .Cash.Accounts}}
+      <table class="grid compact">
+        <thead><tr><th>Conta</th><th>% do CDI</th><th class="num">Último saldo</th><th></th></tr></thead>
+        <tbody>
+        {{range .Cash.Accounts}}
+        <tr><td colspan="2">
+          <form method="post" action="/config/contas/{{.ID}}" class="inline-form tight">
+            <input name="name" value="{{.Name}}" aria-label="Nome da conta" required>
+            <input name="cdi_pct" value="{{pctNum .CDIPct}}" inputmode="decimal" size="5" aria-label="% do CDI de {{.Name}}">
+            <button class="btn small">Salvar</button>
+          </form></td>
+          <td class="num">{{brl .Balance}}{{if not (isZeroTime .BalanceDate)}} <small class="muted">{{dm .BalanceDate}}</small>{{end}}</td>
+          <td><form method="post" action="/config/contas/{{.ID}}/excluir" data-confirm="Excluir a conta {{.Name}}?"><button class="btn ghost small danger" aria-label="Excluir {{.Name}}">✕</button></form></td></tr>
+        {{end}}
+        </tbody>
+      </table>
+      {{if .Cash.Annual}}<p class="hint">O caixa rende {{pctNum .Cash.PctOfCDI}}% do CDI na média: ~{{brl .Cash.Monthly}} por mês, bruto.</p>{{end}}
       {{end}}
-      </tbody>
-    </table>
-    {{if .Cash.Annual}}<p class="hint">O caixa rende {{pctNum .Cash.PctOfCDI}}% do CDI na média: ~{{brl .Cash.Monthly}} por mês, bruto.</p>{{end}}
-    {{end}}
-    <form method="post" action="/config/contas" class="inline-form">
-      <label>Nova conta<input name="name" required placeholder="ex.: CDB Inter"></label>
-      <label>% do CDI<input name="cdi_pct" inputmode="decimal" placeholder="100" size="5"></label>
-      <button class="btn">Adicionar</button>
-    </form>
-  </article>
+      <form method="post" action="/config/contas" class="inline-form">
+        <label>Nova conta<input name="name" required placeholder="ex.: CDB Inter"></label>
+        <label>% do CDI<input name="cdi_pct" inputmode="decimal" placeholder="100" size="5"></label>
+        <button class="btn">Adicionar</button>
+      </form>
+    </article>
 
-  <article class="card" id="memorias">
-    <div class="card-head"><h2>Memória de categorias</h2><span class="muted">{{len .Rules}}</span></div>
-    <p class="hint">Quando você troca a categoria de uma compra na fatura, o app (e o assistente) passa a usar essa categoria para as próximas compras do mesmo estabelecimento.</p>
-    {{if .Rules}}
-    <table class="grid compact">
-      <thead><tr><th>Estabelecimento</th><th>Categoria</th><th></th></tr></thead>
-      <tbody>
-      {{range .Rules}}
-      <tr><td>{{.Example}}</td><td>{{.Category}}</td><td>
-        <form method="post" action="/config/memorias/apagar" class="inline-form tight">
-          <input type="hidden" name="merchant" value="{{.MerchantKey}}">
-          <button class="btn ghost small danger" aria-label="Esquecer {{.Example}}">✕</button>
-        </form></td></tr>
-      {{end}}
-      </tbody>
-    </table>
-    {{else}}<p class="empty">Nenhuma memória ainda. Corrija a categoria de uma compra na página da fatura.</p>{{end}}
-  </article>
+    <article class="card" id="cartoes">
+      <div class="card-head"><h2>Cartões de crédito</h2></div>
+      <form method="post" action="/config/cartoes" class="form">
+        <label class="check"><input type="checkbox" name="enabled" {{if .CardsOn}}checked{{end}} data-autosubmit-check> Usar o módulo de cartões</label>
+        <noscript><button class="btn small">Salvar</button></noscript>
+      </form>
+      <p class="hint">Ligado: cada compra no crédito cai na fatura do cartão e sai do caixa no vencimento, e o menu Cartões aparece. Desligado: gastos no crédito saem do caixa na data da compra, como antes; o que já está em faturas continua como está.</p>
+    </article>
+  </div>
+  <div class="stack">
+    <article class="card">
+      <div class="card-head"><h2>Categorias</h2></div>
+      <p class="hint">A categoria diz o que foi comprado. A coluna do dashboard (Cartão, Fixos ou Outros) vem de cada lançamento: pago no crédito entra em Cartão, recorrência entra em Fixos.</p>
+      <p class="chips">{{range .ExpenseCats}}<span class="chip">{{.Name}}</span>{{end}}</p>
+      <form method="post" action="/config/categorias" class="inline-form add-cat">
+        <input type="hidden" name="kind" value="expense">
+        <label>Nova categoria de gasto<input name="name" required placeholder="ex.: Pets"></label>
+        <button class="btn">Adicionar</button>
+      </form>
+      <h3>Fontes de receita</h3>
+      <p class="chips">{{range .IncomeCats}}<span class="chip">{{.Name}}</span>{{end}}</p>
+      <form method="post" action="/config/categorias" class="inline-form">
+        <input type="hidden" name="kind" value="income">
+        <label>Nova fonte de receita<input name="name" required placeholder="ex.: Aluguel recebido"></label>
+        <button class="btn">Adicionar</button>
+      </form>
+    </article>
 
-  <article class="card" id="moeda">
-    <div class="card-head"><h2>Moeda de exibição</h2>{{if not .Display.IsBRL}}<span class="muted">PTAX {{dm .Display.AsOf}}: {{rateText .Display.Rate}}</span>{{end}}</div>
-    <form method="post" action="/config/moeda" class="form">
-      <label>Mostrar os valores em
-        <select name="currency" data-autosubmit>
-          {{range currencies}}<option value="{{.Code}}" {{if eq .Code $.DisplayCode}}selected{{end}}>{{.Code}} · {{.Name}}</option>{{end}}
-        </select>
-      </label>
-      <noscript><button class="btn small">Salvar</button></noscript>
-    </form>
-    <p class="hint">Totais, dashboard, fluxo e listas passam a aparecer nessa moeda, convertidos pela PTAX mais recente do Banco Central. Os valores continuam guardados em reais; formulários e limites seguem em R$. Vale para todos desta carteira.</p>
-  </article>
+    <article class="card" id="memorias">
+      <div class="card-head"><h2>Memória de categorias</h2><span class="muted">{{len .Rules}}</span></div>
+      <p class="hint">Quando você troca a categoria de uma compra na fatura, o app (e o assistente) passa a usar essa categoria para as próximas compras do mesmo estabelecimento.</p>
+      {{if .Rules}}
+      {{if gt (len .Rules) 8}}<input type="search" class="rules-filter" placeholder="Filtrar por estabelecimento ou categoria" aria-label="Filtrar memórias" data-filter-rows="#memorias tbody tr">{{end}}
+      <div class="scroll-box">
+      <table class="grid compact sticky-head">
+        <thead><tr><th>Estabelecimento</th><th>Categoria</th><th></th></tr></thead>
+        <tbody>
+        {{range .Rules}}
+        <tr><td>{{.Example}}</td><td>{{.Category}}</td><td>
+          <form method="post" action="/config/memorias/apagar" class="inline-form tight">
+            <input type="hidden" name="merchant" value="{{.MerchantKey}}">
+            <button class="btn ghost small danger" aria-label="Esquecer {{.Example}}">✕</button>
+          </form></td></tr>
+        {{end}}
+        </tbody>
+      </table>
+      </div>
+      {{else}}<p class="empty">Nenhuma memória ainda. Corrija a categoria de uma compra na página da fatura.</p>{{end}}
+    </article>
 
-  <article class="card" id="cartoes">
-    <div class="card-head"><h2>Cartões de crédito</h2></div>
-    <form method="post" action="/config/cartoes" class="form">
-      <label class="check"><input type="checkbox" name="enabled" {{if .CardsOn}}checked{{end}} data-autosubmit-check> Usar o módulo de cartões</label>
-      <noscript><button class="btn small">Salvar</button></noscript>
-    </form>
-    <p class="hint">Ligado: cada compra no crédito cai na fatura do cartão e sai do caixa no vencimento, e o menu Cartões aparece. Desligado: gastos no crédito saem do caixa na data da compra, como antes; o que já está em faturas continua como está.</p>
-  </article>
-
-  <article class="card">
-    <div class="card-head"><h2>Categorias</h2></div>
-    <p class="hint">A categoria diz o que foi comprado. A coluna do dashboard (Cartão, Fixos ou Outros) vem de cada lançamento: pago no crédito entra em Cartão, recorrência entra em Fixos.</p>
-    <p class="chips">{{range .ExpenseCats}}<span class="chip">{{.Name}}</span>{{end}}</p>
-    <form method="post" action="/config/categorias" class="inline-form add-cat">
-      <input type="hidden" name="kind" value="expense">
-      <label>Nova categoria de gasto<input name="name" required placeholder="ex.: Pets"></label>
-      <button class="btn">Adicionar</button>
-    </form>
-    <h3>Fontes de receita</h3>
-    <p class="chips">{{range .IncomeCats}}<span class="chip">{{.Name}}</span>{{end}}</p>
-    <form method="post" action="/config/categorias" class="inline-form">
-      <input type="hidden" name="kind" value="income">
-      <label>Nova fonte de receita<input name="name" required placeholder="ex.: Aluguel recebido"></label>
-      <button class="btn">Adicionar</button>
-    </form>
-  </article>
+    <article class="card" id="moeda">
+      <div class="card-head"><h2>Moeda de exibição</h2>{{if not .Display.IsBRL}}<span class="muted">PTAX {{dm .Display.AsOf}}: {{rateText .Display.Rate}}</span>{{end}}</div>
+      <form method="post" action="/config/moeda" class="form">
+        <label>Mostrar os valores em
+          <select name="currency" data-autosubmit>
+            {{range currencies}}<option value="{{.Code}}" {{if eq .Code $.DisplayCode}}selected{{end}}>{{.Code}} · {{.Name}}</option>{{end}}
+          </select>
+        </label>
+        <noscript><button class="btn small">Salvar</button></noscript>
+      </form>
+      <p class="hint">Totais, dashboard, fluxo e listas passam a aparecer nessa moeda, convertidos pela PTAX mais recente do Banco Central. Os valores continuam guardados em reais; formulários e limites seguem em R$. Vale para todos desta carteira.</p>
+    </article>
+  </div>
 </section>
 {{end}}
 

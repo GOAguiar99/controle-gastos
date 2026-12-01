@@ -1137,3 +1137,12 @@ dialog.dlg h2 { margin: 0 0 8px; font-size: 1.1rem; }
 .dlg.dlg-wide { width: min(640px, calc(100vw - 32px)); }
 #month-area { transition: opacity .15s; }
 #month-area.loading { opacity: .55; pointer-events: none; }
+
+/* long lists inside a card scroll inside it instead of stretching the page */
+.scroll-box { max-height: 420px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+.scroll-box .grid { margin: 0; }
+.grid.sticky-head thead th { position: sticky; top: 0; z-index: 1; background: var(--surface); box-shadow: inset 0 -1px 0 var(--line); }
+.rules-filter { width: 100%; margin: 0 0 8px; }
+.more-cats > summary { cursor: pointer; color: var(--link); font-size: .88rem; margin-top: 10px; list-style: none; }
+.more-cats > summary::-webkit-details-marker { display: none; }
+.more-cats[open] > summary { margin-bottom: 10px; }

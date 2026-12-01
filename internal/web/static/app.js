@@ -189,3 +189,17 @@ document.addEventListener('click', function (e) {
     if (input && input.value) go(input.closest('[data-month-nav]'), input.value);
   });
 })();
+
+// A search box that hides the rows (data-filter-rows = their selector) whose
+// text doesn't contain what was typed, ignoring case and accents.
+(function () {
+  function norm(s) { return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+  document.addEventListener('input', function (e) {
+    var box = e.target.closest && e.target.closest('[data-filter-rows]');
+    if (!box) return;
+    var q = norm(box.value.trim());
+    document.querySelectorAll(box.dataset.filterRows).forEach(function (tr) {
+      tr.hidden = q !== '' && norm(tr.textContent).indexOf(q) < 0;
+    });
+  });
+})();

@@ -54,12 +54,16 @@
       <div class="card-head"><h2>Por {{if .IsIncome}}fonte{{else}}categoria{{end}}</h2></div>
       {{if .ByCat}}
       <ul class="bars">
-        {{range .ByCat}}
-        <li><span class="bar-label">{{.Name}}</span>
-          <span class="bar"><span class="{{if $.IsIncome}}b-income{{else}}b-{{.Bucket}}{{end}}" style="width: {{barPct .Total $.MaxCat}}%"></span></span>
-          <span class="num">{{brl .Total}}</span></li>
-        {{end}}
+        {{range $i, $c := .ByCat}}{{if lt $i 12}}{{template "cat-bar" (dict "C" $c "Max" $.MaxCat "Income" $.IsIncome)}}{{end}}{{end}}
       </ul>
+      {{if gt (len .ByCat) 12}}
+      <details class="more-cats">
+        <summary>+ {{add (len .ByCat) -12}} {{if .IsIncome}}fontes{{else}}categorias{{end}} menores</summary>
+        <ul class="bars">
+          {{range $i, $c := .ByCat}}{{if ge $i 12}}{{template "cat-bar" (dict "C" $c "Max" $.MaxCat "Income" $.IsIncome)}}{{end}}{{end}}
+        </ul>
+      </details>
+      {{end}}
       {{else}}<p class="empty">Sem dados.</p>{{end}}
     </article>
 </section>
@@ -169,6 +173,12 @@
 
 </section>
 {{end}}
+{{end}}
+
+{{define "cat-bar"}}
+<li><span class="bar-label">{{.C.Name}}</span>
+  <span class="bar"><span class="{{if .Income}}b-income{{else}}b-{{.C.Bucket}}{{end}}" style="width: {{barPct .C.Total .Max}}%"></span></span>
+  <span class="num">{{brl .C.Total}}</span></li>
 {{end}}
 
 {{define "scripts"}}
