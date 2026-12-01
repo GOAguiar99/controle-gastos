@@ -1,6 +1,7 @@
 {{define "content"}}
 <div class="page-head">
-  <div><h1>{{if .IsIncome}}Receitas{{else}}Gastos{{end}}</h1></div>
+  <div><h1>{{if .IsIncome}}Receitas{{else}}Gastos{{end}} <span class="muted">· recorrentes</span></h1></div>
+  {{template "month-nav" (dict "Base" (printf "/recorrentes?tipo=%s" .Kind) "Month" .Month "Current" .Current)}}
 </div>
 {{template "section-tabs" .}}
 
@@ -26,9 +27,9 @@
 
 <section class="kpis three">
   <article class="kpi">
-    <span class="kpi-label">Em {{.Current.Label}}</span>
+    <span class="kpi-label">Em {{.Month.Label}}</span>
     <strong class="kpi-value {{if .IsIncome}}pos{{else}}negc{{end}}">{{brl .ThisMonth}}</strong>
-    <span class="kpi-sub">soma das ocorrências deste mês</span>
+    <span class="kpi-sub">soma das ocorrências de {{.Month.LongLabel}}</span>
   </article>
   <article class="kpi">
     <span class="kpi-label">Equivalente mensal</span>
@@ -58,7 +59,7 @@
           <td>{{.Rec.FrequencyLabel}} · {{if not .Rec.Active}}<span class="pill">pausada</span>{{else if .Ended}}<span class="pill">encerrada</span>{{else}}{{.Rec.EndLabel}}{{end}}
             {{with .Next}}<br><small class="muted">próx.: {{range $i, $m := .}}{{if $i}}, {{end}}{{$m.Label}}{{end}}</small>{{end}}</td>
           <td class="actions">
-            <a class="btn ghost small" href="/recorrentes?tipo={{$.Kind}}&editar={{.Rec.ID}}#form">Editar</a>
+            <a class="btn ghost small" href="/recorrentes?tipo={{$.Kind}}&mes={{$.Month}}&editar={{.Rec.ID}}#form">Editar</a>
             <form method="post" action="/recorrentes/{{.Rec.ID}}/excluir" data-confirm="Excluir a recorrência &quot;{{.Rec.Description}}&quot;? Lançamentos já confirmados continuam.">
               <button class="btn ghost small danger" aria-label="Excluir">✕</button>
             </form>
@@ -74,7 +75,7 @@
   {{if .Editing}}
   <article class="card" id="form">
     <div class="card-head"><h2>Editar “{{.Form.Description}}”</h2>
-      <a class="link" href="/recorrentes?tipo={{.Kind}}">cancelar</a></div>
+      <a class="link" href="/recorrentes?tipo={{.Kind}}&mes={{.Month}}">cancelar</a></div>
     <form method="post" action="/recorrentes{{if .Editing}}/{{.Form.ID}}{{end}}" class="form">
       <input type="hidden" name="kind" value="{{.Kind}}">
       <label>Descrição<input name="description" value="{{.Form.Description}}" placeholder="{{if .IsIncome}}Salário{{else}}Condomínio, Netflix…{{end}}"></label>

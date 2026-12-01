@@ -33,6 +33,7 @@
     <h1>Dívidas</h1>
     <p class="muted">Financiamentos seguem a tabela de amortização com juros; dívidas sem juros abatem o valor pago.</p>
   </div>
+  <button type="button" class="btn ghost small" data-dialog-open="dlg-debt">+ Nova dívida</button>
 </div>
 
 <section class="kpis three">
@@ -43,7 +44,7 @@
     {{if .TotalInterestLeft}}<span class="kpi-sub">+ {{brl .TotalInterestLeft}} de juros a pagar</span>{{end}}</article>
 </section>
 
-<section class="two-col wide-left">
+<section>
   <div class="stack">
   {{range .Debts}}
     <article class="card">
@@ -106,17 +107,18 @@
       {{end}}
     </article>
   {{else}}
-    <article class="card"><p class="empty">Nenhuma dívida cadastrada.</p></article>
+    <article class="card"><p class="empty">Nenhuma dívida cadastrada. <button type="button" class="link" data-dialog-open="dlg-debt">Cadastrar uma</button></p></article>
   {{end}}
   </div>
 
-  <article class="card">
-    <div class="card-head"><h2>Nova dívida</h2></div>
-    <form method="post" action="/dividas" class="form" data-loan>
-      {{template "debt-fields" newDebt}}
-      <button class="btn primary">Adicionar</button>
-    </form>
-    <p class="hint">Ao criar um financiamento (SAC/Price), as parcelas aparecem como sugestão em Recorrentes; adicione para que entrem na previsão, com o valor de cada mês pela tabela. Cada parcela confirmada abate uma parcela. Dívidas sem juros: lance cada pagamento como gasto e escolha a dívida em “Abate dívida”.</p>
-  </article>
 </section>
+
+<dialog id="dlg-debt" class="dlg dlg-wide" aria-labelledby="dlg-debt-t">
+  <form method="post" action="/dividas" class="form" data-loan>
+    <h2 id="dlg-debt-t">Nova dívida</h2>
+    {{template "debt-fields" newDebt}}
+    <p class="hint">Financiamento (SAC/Price): as parcelas aparecem como sugestão em Recorrentes; adicione para que entrem na previsão. Sem juros: lance cada pagamento como gasto e escolha a dívida em “Abate dívida”.</p>
+    <div class="card-actions"><button class="btn primary">Adicionar</button><button type="button" class="btn ghost" data-dialog-close>Cancelar</button></div>
+  </form>
+</dialog>
 {{end}}

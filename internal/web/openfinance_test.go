@@ -170,10 +170,13 @@ func TestHomeBudgetAndNav(t *testing.T) {
 		}
 	}
 	// recurrences live inside Gastos and Receitas
-	if g := string(mustGet(t, client, ts.URL+"/gastos")); !strings.Contains(g, `href="/recorrentes?tipo=expense"`) {
-		t.Error("Gastos has no Recorrentes tab")
+	if g := string(mustGet(t, client, ts.URL+"/gastos?mes=2026-10")); !strings.Contains(g, `href="/recorrentes?tipo=expense&mes=2026-10"`) {
+		t.Error("Gastos has no Recorrentes tab keeping the month")
 	}
-	if g := string(mustGet(t, client, ts.URL+"/receitas")); !strings.Contains(g, `href="/recorrentes?tipo=income"`) {
+	if r := string(mustGet(t, client, ts.URL+"/recorrentes?tipo=expense&mes=2026-10")); !strings.Contains(r, "Outubro de 2026") || !strings.Contains(r, `href="/gastos?mes=2026-10"`) {
+		t.Error("Recorrentes lost the month")
+	}
+	if g := string(mustGet(t, client, ts.URL+"/receitas")); !strings.Contains(g, `href="/recorrentes?tipo=income&mes=`) {
 		t.Error("Receitas has no Recorrentes tab")
 	}
 	// the dialog's form saves the target and comes back home

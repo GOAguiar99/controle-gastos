@@ -88,7 +88,7 @@ func (s *Server) cardsPage(w http.ResponseWriter, r *http.Request) {
 		}
 		views = append(views, v)
 	}
-	s.render(w, r, "cards", page{"Title": "Cartões", "Cards": views, "OpenTotal": openTotal, "History": histories})
+	s.render(w, r, "cards", page{"Title": "Cartões", "Month": s.monthParam(r), "Cards": views, "OpenTotal": openTotal, "History": histories})
 }
 
 func cardFromForm(r *http.Request) app.CardIn {
@@ -172,7 +172,7 @@ func (s *Server) statementPage(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, "statement", page{
 		"Categories": cats,
 		"Title":      "Fatura " + v.Card.Name + " · " + v.Month.Label(), "V": v,
-		"Prev": v.Month.Add(-1), "Next": v.Month.Add(1), "Back": statementPath(id, v.Month) + f.query(),
+		"Prev": v.Month.Add(-1), "Next": v.Month.Add(1), "OpenMonth": v.Card.OpenStatement(s.today()), "Back": statementPath(id, v.Month) + f.query(),
 		"Base": statementPath(id, v.Month), "F": f, "Rows": rows, "Shown": shown, "ShownTotal": shownTotal,
 	})
 }

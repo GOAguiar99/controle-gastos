@@ -548,7 +548,7 @@ func (s *Server) list(kind finance.Kind) http.HandlerFunc {
 		}
 		s.render(w, r, "list", page{
 			"Title": title, "Kind": string(kind), "IsIncome": kind == finance.Income, "Path": kindPath(kind),
-			"Month": mes, "Prev": mes.Add(-1), "Next": mes.Add(1), "Today": today,
+			"Month": mes, "Prev": mes.Add(-1), "Next": mes.Add(1), "Today": today, "Current": finance.MonthOf(today),
 			"Entries": cur, "Skipped": skipped, "Total": total, "PrevTotal": prevTotal, "Diff": total - prevTotal,
 			"Projected": projected, "Real": total - projected, "ByCat": byCat, "MaxCat": maxCat, "Split": split,
 			"ByPayment": byPayment(cur, total), "Rows": listRows(cur),
@@ -767,6 +767,7 @@ func (s *Server) recurrencesPage(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	sel := s.monthParam(r)
 	editID := formID(r, "editar")
 	form := finance.Recurrence{Kind: kind, Interval: 1, Start: cur, Day: today.Day(), EndMode: finance.EndNever, Active: true, Payment: finance.OtherPay}
 	var rows []recRow
@@ -777,7 +778,7 @@ func (s *Server) recurrencesPage(w http.ResponseWriter, r *http.Request) {
 		}
 		last, bounded := rc.LastMonth()
 		row := recRow{Rec: rc, Next: rc.Next(cur, 3), Ended: bounded && last < cur, Editing: rc.ID == editID}
-		row.ThisMon = len(rc.Months(cur, cur)) > 0
+		row.ThisMon = len(rc.Months(sel, sel)) > 0
 		if row.ThisMon {
 			thisMonth += rc.Amount
 		}
@@ -811,7 +812,7 @@ func (s *Server) recurrencesPage(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, "recurrences", page{
 		"Suggestions": suggestions,
 		"Title":       "Recorrentes", "Kind": string(kind), "IsIncome": kind == finance.Income,
-		"Rows": rows, "ThisMonth": thisMonth, "MonthlyEq": monthlyEq, "Current": cur,
+		"Rows": rows, "ThisMonth": thisMonth, "MonthlyEq": monthlyEq, "Current": cur, "Month": sel,
 		"Form": form, "Editing": editID != 0 && form.ID == editID, "Categories": cats,
 		"Debts": debts, "DebtNames": debtNames, "Cards": activeCards(r),
 	})

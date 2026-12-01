@@ -47,15 +47,11 @@
   {{end}}{{end}}
 </section>
 
+<div id="month-area">
 <section class="home-block" aria-labelledby="caixa-t">
   <div class="block-head">
     <h2 id="caixa-t">Caixa <span class="muted">· {{.Month.LongLabel}}</span></h2>
-    <form class="month-nav" method="get" action="/">
-      <a class="btn ghost" href="/?mes={{.Prev}}" aria-label="Mês anterior">‹</a>
-      <input type="month" name="mes" value="{{.Month}}" data-autosubmit aria-label="Mês do caixa">
-      <a class="btn ghost" href="/?mes={{.Next}}" aria-label="Próximo mês">›</a>
-      {{if ne .Month .Current}}<a class="btn ghost small" href="/">Hoje</a>{{end}}
-    </form>
+    {{template "month-nav" (dict "Base" "/" "Month" .Month "Current" .Current)}}
   </div>
 <div class="kpis kpis-3">
   <article class="kpi">
@@ -109,28 +105,9 @@
   </article>
 </section>
 
-<dialog id="dlg-caixa" class="dlg" aria-labelledby="dlg-caixa-t">
-  <form method="post" action="/caixa" class="form{{if .Cash.Accounts}} cash-accounts{{end}}">
-    <h2 id="dlg-caixa-t">Caixa</h2>
-    {{if .Cash.Accounts}}
-    {{range .Cash.Accounts}}<label>{{.Name}} <small class="muted">{{pctNum .CDIPct}}% CDI</small><input name="acct_{{.ID}}" value="{{money .Balance}}" inputmode="decimal" placeholder="0,00" data-money></label>{{end}}
-    {{else}}
-    <label>Saldo<input name="amount" inputmode="decimal" placeholder="0,00" required data-money></label>
-    {{end}}
-    <label>Em<input type="date" name="date" value="{{iso .Today}}"></label>
-    <div class="card-actions"><button class="btn primary">Salvar</button><button type="button" class="btn ghost" data-dialog-close>Cancelar</button></div>
-  </form>
-</dialog>
 
-<dialog id="dlg-meta" class="dlg" aria-labelledby="dlg-meta-t">
-  <form method="post" action="/config/orcamento" class="form">
-    <h2 id="dlg-meta-t">Meta do mês</h2>
-    <input type="hidden" name="back" value="/">
-    <label>Gasto do dia a dia (R$)<input name="budget" value="{{with .Budget}}{{if .Set}}{{money .Target}}{{end}}{{end}}" inputmode="decimal" placeholder="7.000,00" data-money></label>
-    <p class="hint">Sem contas fixas, dívidas e Reforma. Vazio desliga.</p>
-    <div class="card-actions"><button class="btn primary">Salvar</button><button type="button" class="btn ghost" data-dialog-close>Cancelar</button></div>
-  </form>
-</dialog>
+
+
 
 
 
@@ -233,6 +210,31 @@
     </article>{{end}}
   </section>
 </details>
+<script type="application/json" id="chart-data">{{json .Chart}}</script>
+</div>
+
+<dialog id="dlg-caixa" class="dlg" aria-labelledby="dlg-caixa-t">
+  <form method="post" action="/caixa" class="form{{if .Cash.Accounts}} cash-accounts{{end}}">
+    <h2 id="dlg-caixa-t">Caixa</h2>
+    {{if .Cash.Accounts}}
+    {{range .Cash.Accounts}}<label>{{.Name}} <small class="muted">{{pctNum .CDIPct}}% CDI</small><input name="acct_{{.ID}}" value="{{money .Balance}}" inputmode="decimal" placeholder="0,00" data-money></label>{{end}}
+    {{else}}
+    <label>Saldo<input name="amount" inputmode="decimal" placeholder="0,00" required data-money></label>
+    {{end}}
+    <label>Em<input type="date" name="date" value="{{iso .Today}}"></label>
+    <div class="card-actions"><button class="btn primary">Salvar</button><button type="button" class="btn ghost" data-dialog-close>Cancelar</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-meta" class="dlg" aria-labelledby="dlg-meta-t">
+  <form method="post" action="/config/orcamento" class="form">
+    <h2 id="dlg-meta-t">Meta do mês</h2>
+    <input type="hidden" name="back" value="/">
+    <label>Gasto do dia a dia (R$)<input name="budget" value="{{with .Budget}}{{if .Set}}{{money .Target}}{{end}}{{end}}" inputmode="decimal" placeholder="7.000,00" data-money></label>
+    <p class="hint">Sem contas fixas, dívidas e Reforma. Vazio desliga.</p>
+    <div class="card-actions"><button class="btn primary">Salvar</button><button type="button" class="btn ghost" data-dialog-close>Cancelar</button></div>
+  </form>
+</dialog>
 {{end}}
 
 {{define "flow-total"}}
@@ -245,6 +247,5 @@
 
 {{define "scripts"}}
 <script src="{{asset "chart.umd.min.js"}}" defer></script>
-<script type="application/json" id="chart-data">{{json .Chart}}</script>
 <script src="{{asset "dashboard.js"}}" defer></script>
 {{end}}

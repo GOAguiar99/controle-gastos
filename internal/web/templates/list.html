@@ -1,15 +1,7 @@
 {{define "content"}}
 <div class="page-head">
-  <div>
-    <h1>{{.Title}}</h1>
-    <p class="muted">{{.Month.LongLabel}}</p>
-  </div>
-  <form class="month-nav" method="get" action="{{.Path}}">
-    {{if .Analysis}}<input type="hidden" name="ver" value="analise">{{end}}
-    <a class="btn ghost" href="{{.Path}}?mes={{.Prev}}{{if .Analysis}}&ver=analise{{end}}" aria-label="Mês anterior">‹</a>
-    <input type="month" name="mes" value="{{.Month}}" data-autosubmit>
-    <a class="btn ghost" href="{{.Path}}?mes={{.Next}}{{if .Analysis}}&ver=analise{{end}}" aria-label="Próximo mês">›</a>
-  </form>
+  <div><h1>{{.Title}}{{if .Analysis}} <span class="muted">· análise</span>{{end}}</h1></div>
+  {{template "month-nav" (dict "Base" (printf "%s%s" .Path (or (and .Analysis "?ver=analise") "")) "Month" .Month "Current" .Current)}}
 </div>
 
 {{template "section-tabs" .}}

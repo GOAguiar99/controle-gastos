@@ -453,6 +453,15 @@ func moneySpan(s string) template.HTML {
 	return template.HTML(`<span class="money"><span>` + template.HTMLEscapeString(s) + `</span></span>`)
 }
 
+// monthURL is base (a path, maybe with a query) showing month m.
+func monthURL(base string, m finance.Month) string {
+	sep := "?"
+	if strings.Contains(base, "?") {
+		sep = "&"
+	}
+	return base + sep + "mes=" + m.String()
+}
+
 var funcs = template.FuncMap{
 	"brl":     brl,
 	"brlText": finance.BRL,
@@ -489,6 +498,7 @@ var funcs = template.FuncMap{
 	"intervals":  func() []option { return intervalOptions },
 	"newDebt":    func() db.Debt { return db.Debt{} },
 	"newCard":    func() finance.CreditCard { return finance.CreditCard{} },
+	"monthURL":   monthURL,
 	"dict": func(kv ...any) map[string]any {
 		m := map[string]any{}
 		for i := 0; i+1 < len(kv); i += 2 {

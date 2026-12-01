@@ -156,3 +156,36 @@ document.addEventListener('click', function (e) {
   // a click on the backdrop closes the dialog
   if (e.target.tagName === 'DIALOG' && e.target.open) e.target.close();
 });
+
+// Month selector (partials.html "month-nav"): the arrows and the calendar on
+// the month's name. Delegated, so it keeps working on content swapped in.
+// Before navigating it fires a cancelable "cg:month" event: a page that wants
+// to change months in place (the home page) cancels it and does it itself.
+(function () {
+  function go(nav, month) {
+    if (!/^\d{4}-\d{2}$/.test(month)) return;
+    var base = nav.dataset.base, url = base + (base.indexOf('?') < 0 ? '?' : '&') + 'mes=' + month;
+    var ev = new CustomEvent('cg:month', { bubbles: true, cancelable: true, detail: { month: month, url: url } });
+    if (nav.dispatchEvent(ev)) location.href = url;
+  }
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('[data-month-nav] a[data-month]');
+    if (a && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.button === 0) {
+      e.preventDefault();
+      go(a.closest('[data-month-nav]'), a.dataset.month);
+      return;
+    }
+    var label = e.target.closest && e.target.closest('[data-month-nav] .mn-current');
+    if (label) {
+      var input = label.querySelector('input');
+      if (input && input.showPicker && e.target !== input) {
+        e.preventDefault();
+        try { input.showPicker(); } catch (err) { input.focus(); }
+      }
+    }
+  });
+  document.addEventListener('change', function (e) {
+    var input = e.target.closest && e.target.closest('[data-month-nav] input[type=month]');
+    if (input && input.value) go(input.closest('[data-month-nav]'), input.value);
+  });
+})();

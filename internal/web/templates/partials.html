@@ -82,12 +82,15 @@
      live here; debts keep their own header tab. */}}
 {{define "section-tabs"}}
 {{$p := "/gastos"}}{{$k := "expense"}}{{if eq .Section "receitas"}}{{$p = "/receitas"}}{{$k = "income"}}{{end}}
+<div class="section-bar">
 <nav class="tabs view-tabs" aria-label="{{if eq $k "income"}}Receitas{{else}}Gastos{{end}}">
   <a href="{{$p}}{{with .Month}}?mes={{.}}{{end}}" {{if and (eq .Nav "list") (not .Analysis)}}class="on" aria-current="page"{{end}}>Lançamentos</a>
-  <a href="{{$p}}?ver=analise{{with .Month}}&mes={{.}}{{end}}" {{if and (eq .Nav "list") .Analysis}}class="on" aria-current="page"{{end}}>Análise</a>
-  <a href="/recorrentes?tipo={{$k}}" {{if eq .Nav "recurrences"}}class="on" aria-current="page"{{end}}>Recorrentes{{if eq $k "expense"}}{{with .PendingRecs}} <span class="badge">{{.}}</span>{{end}}{{end}}</a>
-  {{if and .CardsOn (eq $k "expense")}}<a href="/cartoes" {{if or (eq .Nav "cards") (eq .Nav "statement")}}class="on" aria-current="page"{{end}}>Cartões</a>{{end}}
+  <a href="/recorrentes?tipo={{$k}}{{with .Month}}&mes={{.}}{{end}}" {{if eq .Nav "recurrences"}}class="on" aria-current="page"{{end}}>Recorrentes{{if eq $k "expense"}}{{with .PendingRecs}} <span class="badge">{{.}}</span>{{end}}{{end}}</a>
+  {{if and .CardsOn (eq $k "expense")}}<a href="/cartoes{{with .Month}}?mes={{.}}{{end}}" {{if or (eq .Nav "cards") (eq .Nav "statement")}}class="on" aria-current="page"{{end}}>Cartões</a>{{end}}
 </nav>
+{{if and (eq .Nav "list") .Analysis}}<a class="btn analysis-btn on" href="{{$p}}{{with .Month}}?mes={{.}}{{end}}" aria-current="page"><span aria-hidden="true">✕</span> Fechar análise</a>
+{{else}}<a class="btn analysis-btn" href="{{$p}}?ver=analise{{with .Month}}&mes={{.}}{{end}}"><svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16"><path d="M2 14V9m4 5V5m4 9V7m4 7V2" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg> Análise{{with .Month}} de {{.Label}}{{end}}</a>{{end}}
+</div>
 {{end}}
 
 {{/* quick-add: the header's "+" pop-up. One form for a gasto or a receita;
@@ -132,4 +135,22 @@
     <div class="card-actions"><button class="btn primary">Salvar</button><button type="button" class="btn ghost" popovertarget="quick-add" popovertargetaction="hide">Cancelar</button></div>
   </form>
 </div>
+{{end}}
+
+{{/* month-nav: the month a page shows, big and in Portuguese, with the
+     previous/next arrows and a calendar on the name. Expects a dict with Base
+     (the page URL without mes), Month and Current (today's month); Step names
+     the unit for screen readers ("Mês" by default). app.js navigates; a page
+     can take over with the cancelable "cg:month" event (the home page does). */}}
+{{define "month-nav"}}
+<nav class="month-nav" data-month-nav data-base="{{.Base}}" aria-label="{{with .Step}}{{.}}{{else}}mês{{end}} exibido">
+  <a class="btn ghost mn-step" href="{{monthURL .Base (.Month.Add -1)}}" data-month="{{.Month.Add -1}}" aria-label="{{with .Step}}{{.}}{{else}}mês{{end}} anterior">‹</a>
+  <label class="mn-current{{if eq .Month .Current}} now{{end}}" title="Escolher outro mês">
+    <span class="mn-label">{{.Month.LongLabel}}</span>
+    <small class="mn-sub">{{if eq (print .Step) "fatura"}}{{if eq .Month .Current}}fatura aberta{{else if lt .Month .Current}}fechada{{else}}futura{{end}}{{else}}{{if eq .Month .Current}}mês atual{{else if lt .Month .Current}}já passou{{else}}previsão{{end}}{{end}}</small>
+    <input type="month" value="{{.Month}}" aria-label="Escolher mês">
+  </label>
+  <a class="btn ghost mn-step" href="{{monthURL .Base (.Month.Add 1)}}" data-month="{{.Month.Add 1}}" aria-label="Próximo {{with .Step}}{{.}}{{else}}mês{{end}}">›</a>
+  {{if ne .Month .Current}}<a class="btn ghost small mn-today" href="{{monthURL .Base .Current}}" data-month="{{.Current}}">{{if eq (print .Step) "fatura"}}Fatura aberta{{else}}Voltar a {{.Current.Label}}{{end}}</a>{{end}}
+</nav>
 {{end}}

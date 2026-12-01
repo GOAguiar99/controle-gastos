@@ -468,7 +468,7 @@ func TestCardsAndStatementImport(t *testing.T) {
 		t.Fatalf("turn off: %d", res.StatusCode)
 	}
 	g = string(mustGet(t, client, ts.URL+"/gastos"))
-	if strings.Contains(g, `href="/cartoes"`) || strings.Contains(g, `name="card_id"`) {
+	if strings.Contains(g, `href="/cartoes?`) || strings.Contains(g, `href="/cartoes"`) || strings.Contains(g, `name="card_id"`) {
 		t.Error("cards still offered with the module off")
 	}
 	res, _ = client.Get(ts.URL + "/cartoes")
@@ -479,7 +479,7 @@ func TestCardsAndStatementImport(t *testing.T) {
 		t.Error("preference not shown as off")
 	}
 	post("/config/cartoes", url.Values{"enabled": {"on"}})
-	if g := string(mustGet(t, client, ts.URL+"/gastos")); !strings.Contains(g, `href="/cartoes"`) {
+	if g := string(mustGet(t, client, ts.URL+"/gastos")); !strings.Contains(g, `href="/cartoes?mes=`) {
 		t.Error("menu not back after turning the module on")
 	}
 }

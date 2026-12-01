@@ -14,6 +14,8 @@
 </div>
 {{template "section-tabs" .}}
 
+<div class="tools-row"><button type="button" class="btn ghost small" data-dialog-open="dlg-card">+ Novo cartão</button></div>
+
 {{if .Cards}}
 <section class="kpis three">
   <article class="kpi"><span class="kpi-label">Faturas abertas</span><strong class="kpi-value negc">{{brl .OpenTotal}}</strong>
@@ -71,20 +73,12 @@
     </article>
   {{else}}
     <article class="card">
-      <p class="empty">Nenhum cartão cadastrado. Sem cartão, gastos no crédito saem do caixa na data da compra, como antes.</p>
+      <p class="empty">Nenhum cartão cadastrado. Sem cartão, gastos no crédito saem do caixa na data da compra, como antes. <button type="button" class="link" data-dialog-open="dlg-card">Cadastrar um</button></p>
     </article>
   {{end}}
   </div>
 
   <div class="stack">
-    <article class="card">
-      <div class="card-head"><h2>Novo cartão</h2></div>
-      <form method="post" action="/cartoes" class="form">
-        {{template "card-form" newCard}}
-        <button class="btn primary">Adicionar</button>
-      </form>
-      <p class="hint">A fatura leva o nome do mês em que fecha. Compras no dia do fechamento ou depois vão para a fatura seguinte.</p>
-    </article>
     <article class="card">
       <div class="card-head"><h2>Dois jeitos de lançar</h2></div>
       <p><b>Valor cheio:</b> na fatura, informe só o valor total. Ele entra como "Fatura cartão (não detalhado)".</p>
@@ -93,6 +87,14 @@
     </article>
   </div>
 </section>
+<dialog id="dlg-card" class="dlg" aria-labelledby="dlg-card-t">
+  <form method="post" action="/cartoes" class="form">
+    <h2 id="dlg-card-t">Novo cartão</h2>
+    {{template "card-form" newCard}}
+    <p class="hint">A fatura leva o nome do mês em que fecha. Compras no dia do fechamento ou depois vão para a fatura seguinte.</p>
+    <div class="card-actions"><button class="btn primary">Adicionar</button><button type="button" class="btn ghost" data-dialog-close>Cancelar</button></div>
+  </form>
+</dialog>
 {{if .Cards}}
 <script src="{{asset "chart.umd.min.js"}}" defer></script>
 <script type="application/json" id="card-history">{{json .History}}</script>

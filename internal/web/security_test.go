@@ -323,7 +323,7 @@ func TestListTabs(t *testing.T) {
 	if !strings.Contains(an, "chartYears") || !strings.Contains(an, "chart.umd.min.js") || strings.Contains(an, "segredo da ana") {
 		t.Error("analysis tab should have the charts and not the entry list")
 	}
-	if !strings.Contains(an, "mes=2026-12&ver=analise") && !strings.Contains(an, "mes=2026-12&amp;ver=analise") {
+	if !strings.Contains(an, "ver=analise&amp;mes=2026-12") {
 		t.Error("month navigation drops the analysis tab")
 	}
 	get("/receitas?mes=2026-11&ver=analise")

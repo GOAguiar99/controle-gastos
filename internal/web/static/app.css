@@ -609,10 +609,17 @@ label.check input { width: auto; min-height: 0; }
 .inline-form label { flex: 1 1 120px; }
 .inline-form.tight { flex-wrap: nowrap; }
 
-.month-nav { display: flex; align-items: center; gap: 6px; }
-.month-nav input { width: auto; min-width: 150px; }
-.month-nav .btn { font-size: 1.2rem; padding: 4px 12px; }
+.month-nav { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.month-nav .mn-step { font-size: 1.3rem; line-height: 1; padding: 8px 12px; }
 .month-nav .btn.small { font-size: .82rem; }
+.mn-current { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 11.5em; padding: 5px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--blue-soft); cursor: pointer; line-height: 1.15; }
+.mn-current:hover { border-color: var(--hover-line); }
+.mn-current:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mn-label { font-size: 1.12rem; font-weight: 700; color: var(--heading); white-space: nowrap; }
+.mn-sub { font-size: .68rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.mn-current.now { background: var(--surface); border-color: var(--accent); }
+.mn-current.now .mn-sub { color: var(--accent); }
+.mn-current input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; border: 0; padding: 0; }
 
 .tabs { display: inline-flex; background: var(--tabs-bg); border-radius: 10px; padding: 3px; }
 .tabs a { text-decoration: none; color: var(--muted); padding: 7px 14px; border-radius: 8px; font-weight: 600; font-size: .9rem; }
@@ -789,7 +796,9 @@ form:has(select[data-loan-system] option[value=none]:checked) .loan-fields { dis
   .kpi-value { font-size: 1.12rem; }
   .kpi-sub { font-size: .72rem; }
   .page-head { align-items: stretch; }
-  .month-nav input { flex: 1; min-width: 0; }
+  .month-nav { width: 100%; }
+  .month-nav .mn-current { flex: 1; min-width: 0; }
+  .month-nav .mn-today { order: 1; flex-basis: 100%; }
   .form .row, .recurrence-fields .row { grid-template-columns: minmax(0, 1fr); }
   /* one line per entry: tap the description to edit, ✕ stays inline;
      projected entries keep Confirmar/Pular on a second line */
@@ -797,6 +806,7 @@ form:has(select[data-loan-system] option[value=none]:checked) .loan-fields { dis
   .e-actions .edit-btn { display: none; }
   .fatura-row .e-actions { display: none; } /* the title already opens the statement */
   .view-tabs { display: flex; width: 100%; }
+  .analysis-btn { width: 100%; justify-content: center; }
   .view-tabs a { flex: 1; text-align: center; padding: 7px 4px; }
   .entry.projected .e-actions, .skipped-row .e-actions { grid-column: 2 / -1; justify-content: flex-start; }
   .pop-body { left: 0; right: auto; }
@@ -884,7 +894,11 @@ form:has(select[data-loan-system] option[value=none]:checked) .loan-fields { dis
 .theme-swatch.auto { background: linear-gradient(135deg, #f6f8f9 50%, #0f1418 50%); }
 
 /* Gastos/Receitas: entries first, charts on the "Análise" tab */
-.view-tabs { margin: 0 0 16px; }
+.section-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 0 0 16px; }
+.analysis-btn { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; border: 1px solid var(--accent); color: var(--accent); background: var(--surface); border-radius: 999px; padding: 7px 16px; text-decoration: none; }
+.analysis-btn:hover { background: var(--blue-soft); }
+.analysis-btn.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.analysis-btn.on:hover { background: var(--primary-hover); }
 .month-analysis { margin-bottom: 16px; }
 .month-analysis > .card { margin-bottom: 0; }
 .month-analysis:not(.two-col) > .card + .card { margin-top: 16px; }
@@ -1118,3 +1132,8 @@ dialog.dlg h2 { margin: 0 0 8px; font-size: 1.1rem; }
   .bars.cats .num { display: flex; flex-direction: column; align-items: flex-end; }
   .cat-delta { margin-left: 0; }
 }
+
+.tools-row { display: flex; justify-content: flex-end; margin: -6px 0 10px; }
+.dlg.dlg-wide { width: min(640px, calc(100vw - 32px)); }
+#month-area { transition: opacity .15s; }
+#month-area.loading { opacity: .55; pointer-events: none; }

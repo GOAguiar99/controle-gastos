@@ -5,10 +5,7 @@
     <h1>Fatura {{$v.Card.Name}}</h1>
     <p class="muted">{{$v.Month.LongLabel}} · fecha {{dmy $v.Closing}} · vence {{dmy $v.Due}}{{if $v.Open}} · <span class="tag">aberta</span>{{end}}</p>
   </div>
-  <div class="month-nav">
-    <a class="btn ghost" href="/cartoes/{{$v.Card.ID}}/fatura?mes={{.Prev}}" aria-label="Fatura anterior">‹</a>
-    <a class="btn ghost" href="/cartoes/{{$v.Card.ID}}/fatura?mes={{.Next}}" aria-label="Próxima fatura">›</a>
-  </div>
+  {{template "month-nav" (dict "Base" (printf "/cartoes/%d/fatura" $v.Card.ID) "Month" $v.Month "Current" .OpenMonth "Step" "fatura")}}
 </div>
 {{template "section-tabs" .}}
 
