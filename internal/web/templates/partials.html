@@ -89,7 +89,7 @@
   {{if and .CardsOn (eq $k "expense")}}<a href="/cartoes{{with .Month}}?mes={{.}}{{end}}" {{if or (eq .Nav "cards") (eq .Nav "statement")}}class="on" aria-current="page"{{end}}>Cartões</a>{{end}}
 </nav>
 {{if and (eq .Nav "list") .Analysis}}<a class="btn analysis-btn on" href="{{$p}}{{with .Month}}?mes={{.}}{{end}}" aria-current="page"><span aria-hidden="true">✕</span> Fechar análise</a>
-{{else}}<a class="btn analysis-btn" href="{{$p}}?ver=analise{{with .Month}}&mes={{.}}{{end}}"><svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16"><path d="M2 14V9m4 5V5m4 9V7m4 7V2" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg> Análise{{with .Month}} de {{.Label}}{{end}}</a>{{end}}
+{{else}}<a class="btn analysis-btn" href="{{$p}}?ver=analise{{with .Month}}&mes={{.}}{{end}}"><svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16"><path d="M2 14V9m4 5V5m4 9V7m4 7V2" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg> Analisar</a>{{end}}
 </div>
 {{end}}
 
