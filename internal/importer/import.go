@@ -81,16 +81,6 @@ func Run(st *db.Store, file string, today time.Time, out io.Writer) error {
 	im := &importer{st: st, today: finance.DateOnly(today), out: out, catIDs: map[string]int64{}}
 	cur := finance.MonthOf(im.today)
 
-	// --- settings
-	if dash, ok := sheets["Dashboard"]; ok {
-		if v, ok := cents(dash.Get("B5")); ok {
-			st.SetSettingInt("card_limit_cents", v)
-		}
-		if v, ok := cents(dash.Get("B6")); ok {
-			st.SetSettingInt("min_savings_cents", v)
-		}
-	}
-
 	// --- categories from Config
 	if cfg, ok := sheets["Config"]; ok {
 		for r := 5; r < 200; r++ {
@@ -357,7 +347,7 @@ func compare(st *db.Store, dash Sheet, cur finance.Month, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	sums := finance.Summarize(entries, from, to, st.Limits())
+	sums := finance.Summarize(entries, from, to)
 	fmt.Fprintln(out, "Conferência com a aba Dashboard (meses passados):")
 	fmt.Fprintf(out, "%-9s %14s %14s %14s %14s %14s\n", "mês", "receitas", "cartão", "fixos", "gastos", "sobra")
 	bad := 0

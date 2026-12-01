@@ -204,17 +204,3 @@ func (s *Service) resolveCategory(kind finance.Kind, ref CategoryRef) (db.Catego
 	}
 	return c, nil
 }
-
-// ---------- limits ----------
-
-func (s *Service) Limits() finance.Limits { return s.st.Limits() }
-
-func (s *Service) SetLimits(lim finance.Limits) error {
-	if lim.CardLimit < 0 || lim.MinSavings < 0 {
-		return invalid("valores inválidos")
-	}
-	if err := s.st.SetSettingInt("card_limit_cents", lim.CardLimit); err != nil {
-		return err
-	}
-	return s.st.SetSettingInt("min_savings_cents", lim.MinSavings)
-}

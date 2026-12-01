@@ -56,7 +56,7 @@ func TestMigrationPaymentMethodKeepsTotals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sums := finance.Summarize(es, jan, mar, finance.Limits{})
+	sums := finance.Summarize(es, jan, mar)
 	if s := sums[0]; s.Card != 150000 || s.Fixed != 20000 || s.Other != 14000 || s.Income != 500000 {
 		t.Fatalf("janeiro mudou: %+v", s)
 	}

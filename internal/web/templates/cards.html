@@ -6,6 +6,9 @@
   <label>Dia do fechamento<input type="number" name="closing_day" min="1" max="31" value="{{if .ClosingDay}}{{.ClosingDay}}{{end}}" required placeholder="3"></label>
   <label>Dia do vencimento<input type="number" name="due_day" min="1" max="31" value="{{if .DueDay}}{{.DueDay}}{{end}}" required placeholder="10"></label>
 </div>
+<div class="row">
+  <label>Limite do cartão (R$) <small class="muted">opcional</small><input name="limit" value="{{if .Limit}}{{money .Limit}}{{end}}" inputmode="decimal" placeholder="ex.: 31.000,00" data-money></label>
+</div>
 {{end}}
 
 {{define "content"}}
@@ -20,6 +23,8 @@
 <section class="kpis three">
   <article class="kpi"><span class="kpi-label">Faturas abertas</span><strong class="kpi-value negc">{{brl .OpenTotal}}</strong>
     <span class="kpi-sub">soma das faturas que ainda recebem compras</span></article>
+  {{if .Limited}}<article class="kpi"><span class="kpi-label">Limite disponível</span><strong class="kpi-value {{if neg .Available}}negc{{end}}">{{brl .Available}}</strong>
+    <span class="kpi-sub">somando os cartões ativos com limite</span></article>{{end}}
 </section>
 {{end}}
 
@@ -37,6 +42,13 @@
         <div><span>Lançado item a item</span><strong>{{brl .Open.Statement.Items}}</strong><small>{{.Open.Count}} compra(s)</small></div>
         <div><span>Valor informado</span><strong>{{if .Open.HasTotal}}{{brl .Open.Declared}}{{else}}—{{end}}</strong></div>
       </div>
+      {{if .Card.Limit}}
+      <div class="limit-use">
+        <div class="limit-head"><span>Limite</span><span><strong>{{brl .Use.Available}}</strong> <span class="muted">disponível de {{brl .Use.Limit}}</span></span></div>
+        <div class="meter {{if gt .Use.Used .Use.Limit}}over{{end}}"><span style="width: {{barPct .Use.Used .Use.Limit}}%"></span></div>
+        <small class="muted">{{pct .Use.Ratio}} usado: faturas ainda não pagas, com as parcelas futuras</small>
+      </div>
+      {{end}}
       <div class="chart" role="img" aria-label="Total das faturas do {{.Card.Name}} mês a mês"><canvas id="card-hist-{{.Card.ID}}"></canvas></div>
       <p class="hint">Barras claras: faturas ainda abertas ou futuras, com o que já está lançado (parcelas e recorrências).</p>
       <details>

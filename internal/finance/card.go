@@ -8,8 +8,9 @@ import "time"
 type CreditCard struct {
 	ID         int64
 	Name       string
-	ClosingDay int // dia do fechamento, 1–31 (clamped to the month's length)
-	DueDay     int // dia do vencimento, 1–31
+	ClosingDay int   // dia do fechamento, 1–31 (clamped to the month's length)
+	DueDay     int   // dia do vencimento, 1–31
+	Limit      int64 // limite de crédito em centavos; 0 = não informado
 	Active     bool
 }
 
@@ -53,6 +54,37 @@ func (c CreditCard) StatementDueNear(d time.Time) Month {
 
 // OpenStatement is the statement still taking purchases on day today.
 func (c CreditCard) OpenStatement(today time.Time) Month { return c.StatementFor(today) }
+
+// LimitUse is how much of the card's credit limit is taken: every statement
+// not paid yet (due today or later), which includes the open one, a closed one
+// waiting for its due date and the parcels already billed to future ones.
+type LimitUse struct {
+	Limit int64
+	Used  int64
+}
+
+// Available is what is left of the limit (negative when over it).
+func (u LimitUse) Available() int64 { return u.Limit - u.Used }
+
+// Ratio is Used / Limit (0 without a limit).
+func (u LimitUse) Ratio() float64 {
+	if u.Limit <= 0 {
+		return 0
+	}
+	return float64(u.Used) / float64(u.Limit)
+}
+
+// UseOfLimit sums the statements of c still unpaid on today.
+func (c CreditCard) UseOfLimit(sts []Statement, today time.Time) LimitUse {
+	u := LimitUse{Limit: c.Limit}
+	today = DateOnly(today)
+	for _, st := range sts {
+		if !c.Due(st.Month).Before(today) {
+			u.Used += st.Total()
+		}
+	}
+	return u
+}
 
 // Statement is one fatura: the items charged to it and, optionally, the total
 // the bank says it has (valor cheio). When the declared total is larger than

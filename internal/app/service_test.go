@@ -179,7 +179,6 @@ func TestDebtAndConfigRules(t *testing.T) {
 	_, err = s.SaveDebt(res.ID+10, db.DebtInput{Name: "X", Initial: 1})
 	mustInvalid(t, err, "não encontrada")
 
-	mustInvalid(t, s.SetLimits(finance.Limits{CardLimit: -1}), "inválidos")
 	_, err = ParsePaymentMethod("cartão")
 	mustInvalid(t, err, "forma de pagamento inválida")
 }

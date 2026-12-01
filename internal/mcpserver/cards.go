@@ -40,6 +40,7 @@ type cardOut struct {
 	DueDay     int          `json:"due_day"`
 	Active     bool         `json:"active"`
 	Open       statementOut `json:"open_statement" jsonschema:"fatura aberta"`
+	Limit      cardLimitOut `json:"limit" jsonschema:"limite de crédito: limite, usado e disponível"`
 }
 
 type cardsOut struct {
@@ -58,22 +59,38 @@ func (t *tools) listCards(ctx context.Context, _ *mcp.CallToolRequest, _ struct{
 		if err != nil {
 			return nil, out, toolErr(err)
 		}
-		out.Cards = append(out.Cards, cardOut{ID: c.ID, Name: c.Name, ClosingDay: c.ClosingDay, DueDay: c.DueDay, Active: c.Active, Open: statementOf(v)})
+		u, err := svc.CardLimitUse(c.ID)
+		if err != nil {
+			return nil, out, toolErr(err)
+		}
+		out.Cards = append(out.Cards, cardOut{ID: c.ID, Name: c.Name, ClosingDay: c.ClosingDay, DueDay: c.DueDay, Active: c.Active,
+			Open: statementOf(v), Limit: limitOf(c, u)})
 	}
 	return nil, out, nil
 }
 
 type cardIn struct {
-	ID         int64  `json:"id,omitempty" jsonschema:"para alterar um cartão existente"`
-	Name       string `json:"name"`
-	ClosingDay int    `json:"closing_day" jsonschema:"dia do fechamento, 1–31"`
-	DueDay     int    `json:"due_day" jsonschema:"dia do vencimento, 1–31"`
-	Active     *bool  `json:"active,omitempty" jsonschema:"padrão true"`
+	ID         int64    `json:"id,omitempty" jsonschema:"para alterar um cartão existente"`
+	Name       string   `json:"name"`
+	ClosingDay int      `json:"closing_day" jsonschema:"dia do fechamento, 1–31"`
+	DueDay     int      `json:"due_day" jsonschema:"dia do vencimento, 1–31"`
+	Limit      *float64 `json:"limit,omitempty" jsonschema:"limite de crédito do cartão em reais (ex. 31000); 0 = sem limite. Ao alterar, omitido mantém o atual"`
+	Active     *bool    `json:"active,omitempty" jsonschema:"padrão true"`
 }
 
 func (t *tools) saveCard(ctx context.Context, _ *mcp.CallToolRequest, in cardIn) (*mcp.CallToolResult, idOut, error) {
-	id, err := t.svcFor(ctx).SaveCard(app.CardIn{ID: in.ID, Name: in.Name, ClosingDay: in.ClosingDay, DueDay: in.DueDay,
-		Active: in.Active == nil || *in.Active})
+	svc := t.svcFor(ctx)
+	ci := app.CardIn{ID: in.ID, Name: in.Name, ClosingDay: in.ClosingDay, DueDay: in.DueDay, Active: in.Active == nil || *in.Active}
+	if in.Limit != nil {
+		ci.Limit = finance.FromReais(*in.Limit)
+	} else if in.ID != 0 {
+		old, err := svc.Card(in.ID)
+		if err != nil {
+			return nil, idOut{}, toolErr(err)
+		}
+		ci.Limit = old.Limit
+	}
+	id, err := svc.SaveCard(ci)
 	if err != nil {
 		return nil, idOut{}, toolErr(err)
 	}

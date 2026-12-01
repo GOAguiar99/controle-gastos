@@ -60,9 +60,9 @@ func (t *tools) register(s *mcp.Server) {
 	addTool(s, &mcp.Tool{Name: "get_budget", Annotations: readOnly,
 		Description: "Orçamento da carteira, em compras (não em caixa): meta mensal das compras do dia a dia (sem contas fixas, recorrências, dívidas e Reforma), cada compra na data em que foi feita (cartão antes da fatura; parcelada pelo valor total no dia da compra), quanto já foi comprado e quanto resta, a cota fixa da semana de segunda a domingo (meta × 12 ÷ 52), a projeção do mês e as compras de cada dia do mês (daily_brl)."}, t.getBudget)
 	addTool(s, &mcp.Tool{Name: "get_limits", Annotations: readOnly,
-		Description: "Limites configurados (limite do cartão e sobra mínima mensal) e se o módulo de cartões está ligado."}, t.getLimits)
+		Description: "Se o módulo de cartões está ligado e o limite de crédito de cada cartão: limite, usado (faturas ainda não pagas, com as parcelas futuras) e disponível. O limite se define em save_card."}, t.getLimits)
 	addTool(s, &mcp.Tool{Name: "list_cards", Annotations: readOnly,
-		Description: "Cartões de crédito com dia de fechamento e vencimento e a fatura aberta de cada um."}, t.listCards)
+		Description: "Cartões de crédito com dia de fechamento e vencimento, limite (usado e disponível) e a fatura aberta de cada um."}, t.listCards)
 	addTool(s, &mcp.Tool{Name: "list_category_rules", Annotations: readOnly,
 		Description: "Memória de categorias: estabelecimento → categoria que o usuário escolheu ao corrigir compras. check_statement já usa isso nas sugestões (suggested_from começa com \"memória:\"); siga essas sugestões."}, t.listCategoryRules)
 	addTool(s, &mcp.Tool{Name: "check_statement", Annotations: readOnly,
@@ -117,7 +117,7 @@ func (t *tools) register(s *mcp.Server) {
 	addTool(s, &mcp.Tool{Name: "set_forecast", Annotations: idempotent,
 		Description: "Liga (ligado) ou desliga (desligado) a previsão de gastos, só quando o usuário pedir. Ligada, a projeção de caixa conta em cada mês a média do gasto do dia a dia: o que já está lançado no mês entra dentro dela e só a diferença é estimada. Não cria lançamentos nem muda receitas e gastos do mês."}, t.setForecast)
 	addTool(s, &mcp.Tool{Name: "save_card", Annotations: idempotent,
-		Description: "Cria (sem id) ou altera (com id) um cartão de crédito: nome, dia de fechamento e de vencimento. Mudar o vencimento move a data de pagamento das compras já lançadas."}, t.saveCard)
+		Description: "Cria (sem id) ou altera (com id) um cartão de crédito: nome, dia de fechamento e de vencimento e o limite de crédito (opcional). Mudar o vencimento move a data de pagamento das compras já lançadas."}, t.saveCard)
 	addTool(s, &mcp.Tool{Name: "set_statement_total", Annotations: idempotent,
 		Description: "Informa o valor total de uma fatura (valor cheio), para quem não quer lançar item a item. As compras lançadas na fatura contam dentro dele: só a diferença entra como \"Fatura cartão (não detalhado)\". total=0 remove."}, t.setStatementTotal)
 	addTool(s, &mcp.Tool{Name: "import_statement", Annotations: write,
@@ -128,8 +128,6 @@ func (t *tools) register(s *mcp.Server) {
 		Description: "Ensina a categoria de um estabelecimento para as próximas compras, sem mudar as já lançadas."}, t.rememberCategory)
 	addTool(s, &mcp.Tool{Name: "forget_category", Annotations: destructive,
 		Description: "Apaga a memória de categoria de um estabelecimento (as próximas compras voltam a seguir o histórico)."}, t.forgetCategory)
-	addTool(s, &mcp.Tool{Name: "set_limits", Annotations: idempotent,
-		Description: "Altera limite do cartão e/ou sobra mínima mensal."}, t.setLimits)
 
 	addTool(s, &mcp.Tool{Name: "accept_recurrence", Annotations: idempotent,
 		Description: "Adiciona uma recorrência sugerida (pending) aos gastos recorrentes: as ocorrências passam a aparecer como previstas. Só com o aceite do usuário."},
@@ -286,8 +284,6 @@ type overviewOut struct {
 	Balance          moneyOut       `json:"balance" jsonschema:"sobra do mês = receitas - gastos"`
 	SavingsPct       float64        `json:"savings_pct"`
 	Status           string         `json:"status"`
-	CardLimit        moneyOut       `json:"card_limit"`
-	MinSavings       moneyOut       `json:"min_savings"`
 	CashInformed     *moneyOut      `json:"cash_informed,omitempty" jsonschema:"último caixa informado"`
 	CashInformedDate string         `json:"cash_informed_date,omitempty"`
 	CashToday        moneyOut       `json:"cash_today" jsonschema:"caixa estimado hoje"`
@@ -324,7 +320,7 @@ func (t *tools) getOverview(ctx context.Context, _ *mcp.CallToolRequest, in over
 	s := o.Summary
 	out = overviewOut{Today: iso(o.Today), Month: o.Month.String(), Income: money(s.Income), Expense: money(s.Expense),
 		Card: money(s.Card), Fixed: money(s.Fixed), Other: money(s.Other), Balance: money(s.Balance),
-		SavingsPct: s.SavingsPct, Status: s.Status, CardLimit: money(o.Limits.CardLimit), MinSavings: money(o.Limits.MinSavings),
+		SavingsPct: s.SavingsPct, Status: s.Status,
 		CashToday: money(o.Flow.Current), LowestCash: money(o.Flow.Low), LowestCashDate: iso(o.Flow.LowDate),
 		FirstNegative: iso(o.Flow.FirstNegative), Forecast: briefOf(o.Forecast)}
 	if o.Snapshot.Set {
@@ -615,15 +611,45 @@ func (t *tools) listDebts(ctx context.Context, _ *mcp.CallToolRequest, _ struct{
 	return nil, out, nil
 }
 
+type cardLimitOut struct {
+	Card      string    `json:"card"`
+	CardID    int64     `json:"card_id"`
+	Limit     *moneyOut `json:"limit,omitempty" jsonschema:"limite de crédito do cartão; ausente = não informado"`
+	Used      moneyOut  `json:"used" jsonschema:"faturas ainda não pagas, com as parcelas já lançadas nas futuras"`
+	Available *moneyOut `json:"available,omitempty" jsonschema:"limite - usado (negativo = acima do limite)"`
+}
+
+func limitOf(c finance.CreditCard, u finance.LimitUse) cardLimitOut {
+	o := cardLimitOut{Card: c.Name, CardID: c.ID, Used: money(u.Used)}
+	if c.Limit > 0 {
+		o.Limit, o.Available = ptr(money(u.Limit)), ptr(money(u.Available()))
+	}
+	return o
+}
+
 type limitsOut struct {
-	CardLimit  moneyOut `json:"card_limit"`
-	MinSavings moneyOut `json:"min_savings"`
-	CardsOn    bool     `json:"cards_module" jsonschema:"módulo de cartões (faturas com fechamento e vencimento) ligado"`
+	CardsOn bool           `json:"cards_module" jsonschema:"módulo de cartões (faturas com fechamento e vencimento) ligado"`
+	Cards   []cardLimitOut `json:"cards" jsonschema:"limite de cada cartão ativo"`
 }
 
 func (t *tools) getLimits(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, limitsOut, error) {
-	lim := t.svcFor(ctx).Limits()
-	return nil, limitsOut{CardLimit: money(lim.CardLimit), MinSavings: money(lim.MinSavings), CardsOn: t.svcFor(ctx).CardsEnabled()}, nil
+	svc := t.svcFor(ctx)
+	out := limitsOut{CardsOn: svc.CardsEnabled(), Cards: []cardLimitOut{}}
+	cards, err := svc.Cards()
+	if err != nil {
+		return nil, out, toolErr(err)
+	}
+	for _, c := range cards {
+		if !c.Active {
+			continue
+		}
+		u, err := svc.CardLimitUse(c.ID)
+		if err != nil {
+			return nil, out, toolErr(err)
+		}
+		out.Cards = append(out.Cards, limitOf(c, u))
+	}
+	return nil, out, nil
 }
 
 // ---------- writes ----------
@@ -978,25 +1004,6 @@ func (t *tools) addCategory(ctx context.Context, _ *mcp.CallToolRequest, in cate
 		return nil, idOut{}, toolErr(err)
 	}
 	return nil, idOut{ID: id, Message: "categoria pronta"}, nil
-}
-
-type limitsIn struct {
-	CardLimit  *float64 `json:"card_limit,omitempty" jsonschema:"limite do cartão em reais"`
-	MinSavings *float64 `json:"min_savings,omitempty" jsonschema:"sobra mínima mensal em reais"`
-}
-
-func (t *tools) setLimits(ctx context.Context, _ *mcp.CallToolRequest, in limitsIn) (*mcp.CallToolResult, limitsOut, error) {
-	lim := t.svcFor(ctx).Limits()
-	if in.CardLimit != nil {
-		lim.CardLimit = finance.FromReais(*in.CardLimit)
-	}
-	if in.MinSavings != nil {
-		lim.MinSavings = finance.FromReais(*in.MinSavings)
-	}
-	if err := t.svcFor(ctx).SetLimits(lim); err != nil {
-		return nil, limitsOut{}, toolErr(err)
-	}
-	return nil, limitsOut{CardLimit: money(lim.CardLimit), MinSavings: money(lim.MinSavings)}, nil
 }
 
 // ---------- destructive ----------

@@ -44,23 +44,13 @@
 {{if eq .Tab "preferencias"}}
 <section class="two-col">
   <div class="stack">
-    <article class="card">
-      <div class="card-head"><h2>Limites</h2></div>
-      <form method="post" action="/config/limites" class="form">
-        <label>Limite mensal do cartão (R$)<input name="card_limit" value="{{money .Limits.CardLimit}}" inputmode="decimal" data-money></label>
-        <label>Meta de sobra mínima (R$)<input name="min_savings" value="{{money .Limits.MinSavings}}" inputmode="decimal" placeholder="0,00" data-money></label>
-        <button class="btn primary">Salvar</button>
-      </form>
-      <p class="hint">O limite do cartão vale para a soma dos gastos pagos no crédito no mês; o dashboard avisa quando passa dele.</p>
-    </article>
-
     <article class="card" id="orcamento">
-      <div class="card-head"><h2>Orçamento</h2></div>
+      <div class="card-head"><h2>Meta de gastos</h2></div>
       <form method="post" action="/config/orcamento" class="form">
-        <label>Meta do mês (R$)<input name="budget" value="{{if .BudgetTarget}}{{money .BudgetTarget}}{{end}}" inputmode="decimal" placeholder="ex.: 7.000,00" data-money></label>
+        <label>Meta do mês (R$)<input name="budget" value="{{if .BudgetTarget}}{{money .BudgetTarget}}{{end}}" inputmode="decimal" placeholder="ex.: 8.000,00" data-money></label>
         <button class="btn primary">Salvar</button>
       </form>
-      <p class="hint">Gasto do dia a dia (sem contas fixas, dívidas e Reforma). A semana vai de segunda a domingo e o que sobra passa para as seguintes. Vazio desliga.</p>
+      <p class="hint">Quanto você quer gastar por mês no dia a dia, contando cada compra no dia em que foi feita (no cartão, antes da fatura). Contas fixas, dívidas e Reforma ficam de fora. O Início mostra quanto resta no mês e na semana (meta × 12 ÷ 52). Vazio desliga.</p>
     </article>
 
     <article class="card" id="contas">

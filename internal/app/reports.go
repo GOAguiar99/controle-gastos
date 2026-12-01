@@ -17,9 +17,8 @@ type Overview struct {
 	Today    time.Time
 	Month    finance.Month
 	Summary  finance.MonthSummary // receitas, gastos, sobra e status do mês
-	Limits   finance.Limits
-	Snapshot finance.Snapshot // último "caixa hoje" informado
-	Flow     finance.CashFlow // caixa projetado dia a dia / mês a mês
+	Snapshot finance.Snapshot     // último "caixa hoje" informado
+	Flow     finance.CashFlow     // caixa projetado dia a dia / mês a mês
 	FlowRows []finance.FlowMonth
 	Entries  []finance.Entry // all entries loaded (history through the horizon)
 	Cash     CashSetup       // contas do caixa e rendimento usado na projeção
@@ -34,7 +33,7 @@ func (s *Service) Overview(sel finance.Month) (Overview, error) {
 	if sel == 0 {
 		sel = cur
 	}
-	o := Overview{Today: today, Month: sel, Limits: s.st.Limits()}
+	o := Overview{Today: today, Month: sel}
 	var err error
 	if o.Snapshot, err = s.st.LatestSnapshot(); err != nil {
 		return o, err
@@ -48,7 +47,7 @@ func (s *Service) Overview(sel finance.Month) (Overview, error) {
 	if o.Entries, _, err = s.st.Entries(lo, hi); err != nil {
 		return o, err
 	}
-	o.Summary = finance.Summarize(o.Entries, sel, sel, o.Limits)[0]
+	o.Summary = finance.Summarize(o.Entries, sel, sel)[0]
 	// The future only counts what is launched (recurrences, loan parcels and
 	// future-dated expenses): what's left is what can still be spent.
 	if o.Cash, err = s.Cash(); err != nil {

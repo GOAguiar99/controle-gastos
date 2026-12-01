@@ -389,12 +389,15 @@ func TestCardsAndStatementImport(t *testing.T) {
 		}
 		return res
 	}
-	if res := post("/cartoes", url.Values{"name": {"Nubank"}, "closing_day": {"3"}, "due_day": {"10"}}); res.StatusCode != http.StatusSeeOther {
+	if res := post("/cartoes", url.Values{"name": {"Nubank"}, "closing_day": {"3"}, "due_day": {"10"}, "limit": {"31.000,00"}}); res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("save card: %d", res.StatusCode)
 	}
 	cards := string(mustGet(t, client, ts.URL+"/cartoes"))
 	if !strings.Contains(cards, "Nubank") || !strings.Contains(cards, "fecha dia 3") {
 		t.Fatal("card not listed")
+	}
+	if !strings.Contains(cards, "31.000,00") || !strings.Contains(cards, "Limite disponível") {
+		t.Fatal("card limit not shown")
 	}
 	// the expense form now offers the card and installments
 	if g := string(mustGet(t, client, ts.URL+"/gastos")); !strings.Contains(g, `name="card_id"`) || !strings.Contains(g, `name="installments"`) {

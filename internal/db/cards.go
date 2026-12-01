@@ -8,11 +8,11 @@ import (
 
 // ---------- cards ----------
 
-const cardSelect = `SELECT id, name, closing_day, due_day, active FROM cards`
+const cardSelect = `SELECT id, name, closing_day, due_day, limit_cents, active FROM cards`
 
 func scanCard(sc interface{ Scan(...any) error }) (finance.CreditCard, error) {
 	var c finance.CreditCard
-	err := sc.Scan(&c.ID, &c.Name, &c.ClosingDay, &c.DueDay, &c.Active)
+	err := sc.Scan(&c.ID, &c.Name, &c.ClosingDay, &c.DueDay, &c.Limit, &c.Active)
 	return c, err
 }
 
@@ -54,11 +54,11 @@ func (s *Store) Card(id int64) (finance.CreditCard, error) {
 // SaveCard inserts (ID == 0) or updates a card and returns its id.
 func (s *Store) SaveCard(c finance.CreditCard) (int64, error) {
 	if c.ID == 0 {
-		return s.insert(`INSERT INTO cards (name, closing_day, due_day, active) VALUES ($1, $2, $3, $4)`,
-			c.Name, c.ClosingDay, c.DueDay, c.Active)
+		return s.insert(`INSERT INTO cards (name, closing_day, due_day, limit_cents, active) VALUES ($1, $2, $3, $4, $5)`,
+			c.Name, c.ClosingDay, c.DueDay, c.Limit, c.Active)
 	}
-	err := s.exec(`UPDATE cards SET name = $1, closing_day = $2, due_day = $3, active = $4 WHERE id = $5`,
-		c.Name, c.ClosingDay, c.DueDay, c.Active, c.ID)
+	err := s.exec(`UPDATE cards SET name = $1, closing_day = $2, due_day = $3, limit_cents = $4, active = $5 WHERE id = $6`,
+		c.Name, c.ClosingDay, c.DueDay, c.Limit, c.Active, c.ID)
 	return c.ID, err
 }
 

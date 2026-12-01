@@ -13,7 +13,6 @@ import (
 type DataExport struct {
 	ExportedAt   time.Time        `json:"exported_at"`
 	Account      ExportAccount    `json:"account"`
-	Limits       ExportLimits     `json:"limits"`
 	Categories   []ExportCategory `json:"categories"`
 	Transactions []ExportTx       `json:"transactions"`
 	Recurrences  []ExportRec      `json:"recurrences"`
@@ -24,11 +23,6 @@ type DataExport struct {
 type ExportAccount struct {
 	Email string `json:"email"`
 	Name  string `json:"name"`
-}
-
-type ExportLimits struct {
-	CardLimitCents  int64 `json:"card_limit_cents"`
-	MinSavingsCents int64 `json:"min_savings_cents"`
 }
 
 type ExportCategory struct {
@@ -92,8 +86,6 @@ type ExportCash struct {
 // to the actor's ledger, so nothing outside it can be included.
 func (s *Service) ExportData(user db.User) (DataExport, error) {
 	out := DataExport{ExportedAt: s.now().UTC(), Account: ExportAccount{Email: user.Email, Name: user.Name}}
-	lim := s.st.Limits()
-	out.Limits = ExportLimits{CardLimitCents: lim.CardLimit, MinSavingsCents: lim.MinSavings}
 	cats, err := s.st.Categories("")
 	if err != nil {
 		return out, err

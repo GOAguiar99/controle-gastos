@@ -181,7 +181,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	today, cur := o.Today, finance.MonthOf(o.Today)
-	selSum, lim, flow, flowRows := o.Summary, o.Limits, o.Flow, o.FlowRows
+	selSum, flow, flowRows := o.Summary, o.Flow, o.FlowRows
 	var pastRows, nextRows []finance.FlowMonth
 	for _, fm := range flowRows {
 		if fm.Past {
@@ -260,12 +260,11 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 
 	s.render(w, r, "dashboard", page{
 		"Title": "Início", "Month": sel, "Prev": sel.Add(-1), "Next": sel.Add(1), "Current": cur, "Welcome": !hasData, "Budget": budget,
-		"Today": today, "Sum": selSum, "Limits": lim, "Snap": o.Snapshot, "Flow": flow, "Cash": o.Cash,
+		"Today": today, "Sum": selSum, "HasCards": svcOf(r).CardsEnabled(), "Snap": o.Snapshot, "Flow": flow, "Cash": o.Cash,
 		"FlowRows": rows, "PastTot": pastTot, "NextTot": nextTot,
 		"PastN": len(pastRows), "NextN": len(nextRows),
 		"ExpCats": expCats, "CatMax": catMax(expCats), "CatAvgFrom": sel.Add(-catAvgMonths), "CatAvgTo": sel.Add(-1), "CatClosed": sel < cur, "ProjectedCount": projectedCount, "Chart": cd,
 		"Fc": o.Forecast, "FcEnd": fcEnd(o.Forecast),
-		"CardPct": barPct(selSum.Card, lim.CardLimit), "CardRatio": ratioOf(selSum.Card, lim.CardLimit),
 	})
 }
 
@@ -1100,7 +1099,7 @@ func (s *Server) profileData(r *http.Request, tab string) (page, error) {
 				exp = append(exp, c)
 			}
 		}
-		data["Limits"], data["IncomeCats"], data["ExpenseCats"] = st.Limits(), inc, exp
+		data["IncomeCats"], data["ExpenseCats"] = inc, exp
 		data["BudgetTarget"] = svcOf(r).BudgetTarget()
 		rules, err := st.CategoryRules()
 		if err != nil {
@@ -1148,23 +1147,6 @@ func (s *Server) profileData(r *http.Request, tab string) (page, error) {
 	return data, nil
 }
 
-func (s *Server) saveLimits(w http.ResponseWriter, r *http.Request) {
-	card, err1 := finance.ParseMoney(r.FormValue("card_limit"))
-	minS, err2 := finance.ParseMoney(r.FormValue("min_savings"))
-	if r.FormValue("min_savings") == "" {
-		minS, err2 = 0, nil
-	}
-	if err1 != nil || err2 != nil {
-		badRequest(w, "valores inválidos")
-		return
-	}
-	if err := svcOf(r).SetLimits(finance.Limits{CardLimit: card, MinSavings: minS}); err != nil {
-		s.fail(w, err)
-		return
-	}
-	profileDone(w, r, tabPrefs, "Limites salvos")
-}
-
 func (s *Server) saveBudget(w http.ResponseWriter, r *http.Request) {
 	v := strings.TrimSpace(r.FormValue("budget"))
 	var cents int64
@@ -1184,7 +1166,7 @@ func (s *Server) saveBudget(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}
-	profileDone(w, r, tabPrefs, "Orçamento salvo")
+	profileDone(w, r, tabPrefs, "Meta de gastos salva")
 }
 
 func (s *Server) addCategory(w http.ResponseWriter, r *http.Request) {

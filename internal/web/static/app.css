@@ -1146,3 +1146,8 @@ dialog.dlg h2 { margin: 0 0 8px; font-size: 1.1rem; }
 .more-cats > summary { cursor: pointer; color: var(--link); font-size: .88rem; margin-top: 10px; list-style: none; }
 .more-cats > summary::-webkit-details-marker { display: none; }
 .more-cats[open] > summary { margin-bottom: 10px; }
+
+/* limite do cartão */
+.limit-use { margin: 4px 0 12px; }
+.limit-head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: .9rem; }
+.limit-head > span:first-child { color: var(--muted); }

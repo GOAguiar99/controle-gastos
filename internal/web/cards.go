@@ -17,6 +17,7 @@ type cardView struct {
 	Card       finance.CreditCard
 	Open       app.StatementView
 	Statements []finance.Statement
+	Use        finance.LimitUse
 	Editing    bool
 }
 
@@ -71,7 +72,8 @@ func (s *Server) cardsPage(w http.ResponseWriter, r *http.Request) {
 	editID := formID(r, "editar")
 	views := make([]cardView, 0, len(cards))
 	histories := make([]cardHistory, 0, len(cards))
-	var openTotal int64
+	var openTotal, avail int64
+	limited := false
 	for _, c := range cards {
 		v := cardView{Card: c, Editing: c.ID == editID}
 		if v.Open, err = svc.Statement(c.ID, 0); err != nil {
@@ -83,21 +85,39 @@ func (s *Server) cardsPage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		histories = append(histories, historyOf(c, v.Open.Month, v.Statements))
+		v.Use = c.UseOfLimit(v.Statements, s.today())
 		if c.Active {
 			openTotal += v.Open.Total()
+			if c.Limit > 0 {
+				avail += v.Use.Available()
+				limited = true
+			}
 		}
 		views = append(views, v)
 	}
-	s.render(w, r, "cards", page{"Title": "Cartões", "Month": s.monthParam(r), "Cards": views, "OpenTotal": openTotal, "History": histories})
+	s.render(w, r, "cards", page{"Title": "Cartões", "Month": s.monthParam(r), "Cards": views, "OpenTotal": openTotal,
+		"Available": avail, "Limited": limited, "History": histories})
 }
 
-func cardFromForm(r *http.Request) app.CardIn {
-	return app.CardIn{Name: r.FormValue("name"), ClosingDay: formInt(r, "closing_day", 0), DueDay: formInt(r, "due_day", 0),
+func cardFromForm(r *http.Request) (app.CardIn, error) {
+	in := app.CardIn{Name: r.FormValue("name"), ClosingDay: formInt(r, "closing_day", 0), DueDay: formInt(r, "due_day", 0),
 		Active: r.FormValue("active") == "on"}
+	if v := strings.TrimSpace(r.FormValue("limit")); v != "" {
+		lim, err := finance.ParseMoney(v)
+		if err != nil {
+			return in, err
+		}
+		in.Limit = lim
+	}
+	return in, nil
 }
 
 func (s *Server) saveCard(w http.ResponseWriter, r *http.Request) {
-	in := cardFromForm(r)
+	in, err := cardFromForm(r)
+	if err != nil {
+		badRequest(w, "limite do cartão inválido")
+		return
+	}
 	if r.PathValue("id") != "" {
 		id, err := pathID(r)
 		if err != nil {

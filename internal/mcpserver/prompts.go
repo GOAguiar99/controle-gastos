@@ -32,7 +32,7 @@ const reviewPrompt = `Revise o mês no Controle de Gastos e me diga o que precis
    - possíveis duplicados (mesmo valor e datas próximas);
    - lançamentos sem descrição ou em categorias genéricas ("Outros") que eu deveria reclassificar;
    - recorrências previstas ainda não confirmadas (já aconteceram?) e recorrências sugeridas pendentes (list_recurrences);
-   - gastos do cartão acima do limite ou sobra abaixo da meta (get_limits);
+   - sobra negativa no mês, cartão perto ou acima do limite (get_limits) e compras do dia a dia acima da meta (get_budget);
    - o que mudou em relação ao mês anterior (category_report), com os maiores aumentos;
    - se o caixa informado está antigo (último set_cash) e o ponto mais baixo projetado (get_cash_projection).
 3. Termine com uma lista curta de ações sugeridas, em ordem de importância, e pergunte quais devo fazer.`

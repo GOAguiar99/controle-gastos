@@ -14,6 +14,7 @@ type CardIn struct {
 	Name       string
 	ClosingDay int
 	DueDay     int
+	Limit      int64 // limite de crédito em centavos; 0 = não informado
 	Active     bool
 }
 
@@ -99,6 +100,9 @@ func (s *Service) SaveCard(in CardIn) (int64, error) {
 	if in.DueDay < 1 || in.DueDay > 31 {
 		return 0, invalid("dia de vencimento inválido (1 a 31)")
 	}
+	if in.Limit < 0 {
+		return 0, invalid("limite do cartão inválido")
+	}
 	cards, err := s.st.Cards()
 	if err != nil {
 		return 0, err
@@ -115,7 +119,7 @@ func (s *Service) SaveCard(in CardIn) (int64, error) {
 	if in.ID != 0 && old.ID == 0 {
 		return 0, invalid("cartão não encontrado")
 	}
-	c := finance.CreditCard{ID: in.ID, Name: in.Name, ClosingDay: in.ClosingDay, DueDay: in.DueDay, Active: in.Active || in.ID == 0}
+	c := finance.CreditCard{ID: in.ID, Name: in.Name, ClosingDay: in.ClosingDay, DueDay: in.DueDay, Limit: in.Limit, Active: in.Active || in.ID == 0}
 	id, err := s.st.SaveCard(c)
 	if err != nil {
 		return 0, err
@@ -336,6 +340,19 @@ func (s *Service) CardStatements(cardID int64, n int) ([]finance.Statement, erro
 	}
 	sort.Slice(sts, func(i, j int) bool { return sts[i].Month > sts[j].Month })
 	return sts, nil
+}
+
+// CardLimitUse is how much of the card's limit its unpaid statements take
+// (the open one, a closed one not due yet and parcels already billed ahead).
+func (s *Service) CardLimitUse(cardID int64) (finance.LimitUse, error) {
+	sts, err := s.CardStatements(cardID, 1)
+	if err != nil {
+		return finance.LimitUse{}, err
+	}
+	if len(sts) == 0 {
+		return finance.LimitUse{}, nil
+	}
+	return sts[0].Card.UseOfLimit(sts, s.Today()), nil
 }
 
 // DeleteInstallmentsFrom deletes parcel n of an installment purchase and

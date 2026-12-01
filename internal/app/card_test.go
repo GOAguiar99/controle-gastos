@@ -36,6 +36,16 @@ func TestCardRules(t *testing.T) {
 	}
 	_, err = s.DeleteCard(id)
 	mustInvalid(t, err, "desative")
+
+	// limit: the purchase sits on the open statement (due 10/12), not paid yet
+	_, err = s.SaveCard(CardIn{ID: id, Name: "Nubank", ClosingDay: 3, DueDay: 10, Limit: -1, Active: true})
+	mustInvalid(t, err, "limite")
+	if _, err := s.SaveCard(CardIn{ID: id, Name: "Nubank", ClosingDay: 3, DueDay: 10, Limit: 3100000, Active: true}); err != nil {
+		t.Fatal(err)
+	}
+	if u, err := s.CardLimitUse(id); err != nil || u.Limit != 3100000 || u.Used != 100 {
+		t.Fatalf("limit use: %+v %v", u, err)
+	}
 	if _, err := s.SaveCard(CardIn{ID: id, Name: "Nubank", ClosingDay: 3, DueDay: 10, Active: false}); err != nil {
 		t.Fatal(err)
 	}

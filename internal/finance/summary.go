@@ -1,11 +1,5 @@
 package finance
 
-// Limits are the user's thresholds (cents).
-type Limits struct {
-	CardLimit  int64
-	MinSavings int64
-}
-
 // MonthSummary mirrors one row of the old dashboard table.
 type MonthSummary struct {
 	Month      Month
@@ -23,7 +17,7 @@ type MonthSummary struct {
 }
 
 // Summarize aggregates entries per month for [from, to].
-func Summarize(entries []Entry, from, to Month, lim Limits) []MonthSummary {
+func Summarize(entries []Entry, from, to Month) []MonthSummary {
 	if to < from {
 		return nil
 	}
@@ -57,25 +51,18 @@ func Summarize(entries []Entry, from, to Month, lim Limits) []MonthSummary {
 		if s.Income > 0 {
 			s.SavingsPct = float64(s.Balance) / float64(s.Income)
 		}
-		s.Status, s.StatusOK = status(*s, lim)
+		s.Status, s.StatusOK = status(*s)
 	}
 	return out
 }
 
-// status reproduces the spreadsheet's "Status" column.
-func status(s MonthSummary, lim Limits) (string, bool) {
+// status flags a month that spent more than it earned.
+func status(s MonthSummary) (string, bool) {
 	if s.Income == 0 && s.Expense == 0 {
 		return "", true
 	}
-	lowSavings := s.Balance < lim.MinSavings
-	overCard := lim.CardLimit > 0 && s.Card > lim.CardLimit
-	switch {
-	case lowSavings && overCard:
-		return "Sobra e cartão", false
-	case lowSavings:
-		return "Sobra < meta", false
-	case overCard:
-		return "Cartão > limite", false
+	if s.Balance < 0 {
+		return "Sobra negativa", false
 	}
 	return "OK", true
 }

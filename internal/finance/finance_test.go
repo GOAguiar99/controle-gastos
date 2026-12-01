@@ -97,8 +97,8 @@ func TestSummarizeStatus(t *testing.T) {
 		{Kind: Income, Date: d("2026-02-05"), Amount: 10000},
 		{Kind: Expense, Date: d("2026-02-10"), Amount: 1000, Payment: Credit},
 	}
-	s := Summarize(es, m("2026-01"), m("2026-03"), Limits{CardLimit: 8000})
-	if s[0].Expense != 10500 || s[0].Balance != -500 || s[0].Status != "Sobra e cartão" {
+	s := Summarize(es, m("2026-01"), m("2026-03"))
+	if s[0].Expense != 10500 || s[0].Balance != -500 || s[0].Status != "Sobra negativa" {
 		t.Fatalf("jan: %+v", s[0])
 	}
 	if s[1].Status != "OK" || !s[1].StatusOK || s[1].SavingsPct != 0.9 {

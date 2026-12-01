@@ -184,7 +184,7 @@
 </details>
 
 <details class="card more-details" id="mais-numeros">
-  <summary>Mais números <small class="muted">cartão, limite e rendimento</small></summary>
+  <summary>Mais números <small class="muted">cartão, sobra e rendimento</small></summary>
   <section class="kpis">
     <article class="kpi">
       <span class="kpi-label">Gastos do mês</span>
@@ -200,8 +200,7 @@
     <article class="kpi">
       <span class="kpi-label">Cartão do mês</span>
       <strong class="kpi-value">{{brl .Sum.Card}}</strong>
-      <div class="meter {{if gt .Sum.Card .Limits.CardLimit}}over{{end}}"><span style="width: {{.CardPct}}%"></span></div>
-      <span class="kpi-sub">{{pct .CardRatio}} do limite de {{brl .Limits.CardLimit}}</span>
+      <span class="kpi-sub">compras no crédito que vencem em {{.Month.Label}}{{if .HasCards}} · <a class="link" href="/cartoes">limite dos cartões</a>{{end}}</span>
     </article>
     {{if .Cash.Annual}}<article class="kpi">
       <span class="kpi-label">Rendimento do caixa</span>

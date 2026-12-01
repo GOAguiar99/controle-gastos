@@ -393,8 +393,8 @@ func TestProfileMenuAndTabs(t *testing.T) {
 	}
 	// each tab shows its own section, and only it
 	tabs := map[string]struct{ has, hasnt string }{
-		"/perfil":              {`action="/config/excluir-conta"`, `action="/config/limites"`},
-		"/perfil/preferencias": {`action="/config/limites"`, `action="/config/mcp"`},
+		"/perfil":              {`action="/config/excluir-conta"`, `action="/config/orcamento"`},
+		"/perfil/preferencias": {`action="/config/orcamento"`, `action="/config/mcp"`},
 		"/perfil/agentes":      {`action="/config/mcp"`, `action="/config/compartilhar"`},
 		"/perfil/compartilhar": {`action="/config/compartilhar"`, `action="/config/excluir-conta"`},
 	}
@@ -420,8 +420,8 @@ func TestProfileMenuAndTabs(t *testing.T) {
 		t.Error("admin doesn't see Admin in the profile menu")
 	}
 	// form posts come back to their tab
-	for path, want := range map[string]string{"/config/limites": "/perfil/preferencias", "/config/compartilhar": "/perfil/compartilhar"} {
-		v := url.Values{"card_limit": {"5.000,00"}, "email": {"zed@x.com"}}
+	for path, want := range map[string]string{"/config/orcamento": "/perfil/preferencias", "/config/compartilhar": "/perfil/compartilhar"} {
+		v := url.Values{"budget": {"5.000,00"}, "email": {"zed@x.com"}}
 		res, _ := ana.PostForm(ts.URL+path, v)
 		if loc := res.Header.Get("Location"); !strings.HasPrefix(loc, want+"?msg=") {
 			t.Errorf("POST %s -> %s, want %s", path, loc, want)

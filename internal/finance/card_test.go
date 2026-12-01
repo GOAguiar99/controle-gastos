@@ -66,3 +66,26 @@ func TestCashUsesDueDate(t *testing.T) {
 		t.Fatalf("projeção: %+v", cf.Months[0])
 	}
 }
+
+func TestUseOfLimit(t *testing.T) {
+	itau := CreditCard{ClosingDay: 25, DueDay: 5, Limit: 3100000} // fatura de nov vence 05/12
+	sts := []Statement{
+		{Month: m("2026-10"), Items: 50000},                  // venceu 05/11: paga
+		{Month: m("2026-11"), Items: 120000},                 // fechou 25/11, vence 05/12: ainda usa o limite
+		{Month: m("2026-12"), Items: 30000, Declared: 0},     // aberta
+		{Month: m("2027-01"), Items: 10000, Declared: 40000}, // parcelas; vale o maior
+	}
+	u := itau.UseOfLimit(sts, d("2026-12-01"))
+	if u.Used != 120000+30000+40000 || u.Available() != 3100000-190000 {
+		t.Fatalf("use: %+v avail %d", u, u.Available())
+	}
+	if u = itau.UseOfLimit(sts, d("2026-12-05")); u.Used != 190000 { // no dia do vencimento ainda conta
+		t.Fatalf("on due day: %+v", u)
+	}
+	if u = itau.UseOfLimit(sts, d("2026-12-06")); u.Used != 70000 {
+		t.Fatalf("after due day: %+v", u)
+	}
+	if (CreditCard{}).UseOfLimit(sts, d("2026-12-01")).Ratio() != 0 {
+		t.Fatal("no limit: ratio must be 0")
+	}
+}

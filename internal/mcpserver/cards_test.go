@@ -95,7 +95,10 @@ func TestCardTools(t *testing.T) {
 // suggests categories; set_cards_module turns the card tools off.
 func TestCheckStatementAndModule(t *testing.T) {
 	cs, _ := connect(t)
-	call(t, cs, "save_card", map[string]any{"name": "Nubank", "closing_day": 3, "due_day": 10}, nil, false)
+	var saved struct {
+		ID int64 `json:"id"`
+	}
+	call(t, cs, "save_card", map[string]any{"name": "Nubank", "closing_day": 3, "due_day": 10}, &saved, false)
 	call(t, cs, "import_statement", map[string]any{"card": "Nubank", "month": "2026-11", "items": []map[string]any{
 		{"date": "2026-10-28", "description": "Padaria Pão Quente", "amount": 12.5, "category": "Alimentação", "create_category": true},
 		{"date": "2026-10-30", "description": "Magazine", "amount": 99.9, "category": "Casa", "create_category": true, "installment_n": 3, "installments": 10},
@@ -116,12 +119,26 @@ func TestCheckStatementAndModule(t *testing.T) {
 		t.Fatalf("check: %+v", out)
 	}
 
+	// limite: as parcelas 4/10 a 10/10 (dez a jun) ainda não foram pagas; a fatura de nov venceu dia 10
+	id := saved.ID
+	call(t, cs, "save_card", map[string]any{"id": id, "name": "Nubank", "closing_day": 3, "due_day": 10, "limit": 31000}, nil, false)
+	call(t, cs, "save_card", map[string]any{"id": id, "name": "Nubank", "closing_day": 3, "due_day": 10}, nil, false) // omitido mantém
+	call(t, cs, "save_card", map[string]any{"id": id, "name": "Nubank", "closing_day": 3, "due_day": 10, "limit": -1}, nil, true)
 	var lim struct {
 		CardsOn bool `json:"cards_module"`
+		Cards   []struct {
+			Limit     moneyOut `json:"limit"`
+			Used      moneyOut `json:"used"`
+			Available moneyOut `json:"available"`
+		} `json:"cards"`
 	}
 	call(t, cs, "get_limits", map[string]any{}, &lim, false)
 	if !lim.CardsOn {
 		t.Fatal("module should start on")
+	}
+	if len(lim.Cards) != 1 || lim.Cards[0].Limit.Cents != 3100000 || lim.Cards[0].Used.Cents != 7*9990 ||
+		lim.Cards[0].Available.Cents != 3100000-7*9990 {
+		t.Fatalf("limits: %+v", lim)
 	}
 	call(t, cs, "set_cards_module", map[string]any{"enabled": false}, nil, false)
 	if text := call(t, cs, "list_cards", map[string]any{}, nil, false); !strings.Contains(text, `"cards":[]`) {

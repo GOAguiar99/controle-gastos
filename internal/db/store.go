@@ -815,10 +815,6 @@ func (s *Store) SetSettingInt(key string, v int64) error {
 	return err
 }
 
-func (s *Store) Limits() finance.Limits {
-	return finance.Limits{CardLimit: s.SettingInt("card_limit_cents"), MinSavings: s.SettingInt("min_savings_cents")}
-}
-
 // IsEmpty reports whether there is no user data yet (used by the importer).
 func (s *Store) IsEmpty() (bool, error) {
 	var n int
