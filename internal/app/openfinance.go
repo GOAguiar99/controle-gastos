@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 
 	"controle-gastos/internal/db"
 	"controle-gastos/internal/finance"
@@ -304,6 +305,7 @@ type OFRow struct {
 	Category    string     // for OFNew and OFRecurrence
 	keepTrying  bool       // a conflict: not marked seen, decided again next time
 	row         db.TxInput // what gets saved (OFNew, OFRecurrence)
+	deleteID    int64      // an IOF refund: the IOF transaction it deletes
 }
 
 // OFPreview is what importing a connection would do now.
@@ -339,7 +341,9 @@ type OFItemSync struct {
 	Skipped    int // pending, card bill payments, transfers between own accounts, refunds
 	Duplicates int // already in the app, entered by hand or from a statement
 	Discarded  int // left out by the user (ImportOpenFinance exclude)
-	Error      string
+	// IOFRefunded: IOFs deleted because the card refunded them later.
+	IOFRefunded int
+	Error       string
 	// BalanceError: the balances (cash accounts) could not be read; the
 	// transactions were still imported.
 	BalanceError string
@@ -508,7 +512,18 @@ func (s *Service) ofRows(it db.OpenFinanceItem) (status string, rows []OFRow, er
 		if !strings.EqualFold(a.Type, "CREDIT") && !it.BankEnabled {
 			continue // cards only: the account is the user's choice
 		}
-		txs, err := s.of.Transactions(ctx, a.ID, from)
+		since := from
+		if strings.EqualFold(a.Type, "CREDIT") {
+			// refunds of an IOF come a fatura or two later: look back far
+			// enough to undo the IOF (seen transactions are skipped cheaply)
+			if back := s.Today().AddDate(0, 0, -ofIOFRefundDays); back.Before(since) {
+				since = back
+				if !it.ImportFrom.IsZero() && since.Before(it.ImportFrom) {
+					since = it.ImportFrom
+				}
+			}
+		}
+		txs, err := s.of.Transactions(ctx, a.ID, since)
 		if err != nil {
 			return pi.Status, nil, err
 		}
@@ -530,6 +545,9 @@ type ofCand struct {
 	n, total int
 	category string // Pluggy's category, for a first guess
 	card     bool
+	// iofRefund: a card credit giving back an IOF (a card benefit); it
+	// deletes the IOF it refunds, retroactively, once (ofIOFRefundKey).
+	iofRefund bool
 }
 
 func (s *Service) ofCandidate(a OFAccount, t OFTransaction, importFrom time.Time, household []string) ofCand {
@@ -574,6 +592,9 @@ func (s *Service) ofCandidate(a OFAccount, t OFTransaction, importFrom time.Time
 		if v < 0 {
 			c.skip = "pagamento ou estorno no cartão"
 			c.tx.Kind = finance.Income
+			if isIOF(desc) {
+				c.skip, c.iofRefund = "estorno de IOF", true
+			}
 			return c
 		}
 		c.tx.Kind, c.tx.Payment = finance.Expense, finance.Credit
@@ -747,6 +768,9 @@ func (s *Service) decide(cands []ofCand) ([]OFRow, error) {
 	for _, c := range cands {
 		if !c.ignore {
 			ids = append(ids, c.ext)
+			if c.iofRefund {
+				ids = append(ids, ofIOFRefundKey(c.ext))
+			}
 		}
 	}
 	seen, err := s.st.OpenFinanceSeen(ids)
@@ -756,10 +780,14 @@ func (s *Service) decide(cands []ofCand) ([]OFRow, error) {
 	var todo []ofCand
 	var lo, hi time.Time
 	for _, c := range cands {
-		if c.ignore || seen[c.ext] {
+		key := c.ext
+		if c.iofRefund { // seen as a skipped credit before: still to apply
+			key = ofIOFRefundKey(c.ext)
+		}
+		if c.ignore || seen[key] {
 			continue
 		}
-		seen[c.ext] = true // the same id twice in one answer
+		seen[key] = true // the same id twice in one answer
 		todo = append(todo, c)
 		if lo.IsZero() || c.tx.Date.Before(lo) {
 			lo = c.tx.Date
@@ -773,7 +801,7 @@ func (s *Service) decide(cands []ofCand) ([]OFRow, error) {
 	}
 	// wide enough for faturas due ~45 days after a purchase and for parcels
 	// the app dated differently
-	from, to := finance.MonthOf(lo.AddDate(0, 0, -40)), finance.MonthOf(hi.AddDate(0, 0, 60))
+	from, to := finance.MonthOf(lo.AddDate(0, 0, -ofIOFRefundDays)), finance.MonthOf(hi.AddDate(0, 0, 60))
 	if to-from > 12*10 {
 		from = to - 12*10
 	}
@@ -814,6 +842,20 @@ func (s *Service) decide(cands []ofCand) ([]OFRow, error) {
 	var rows []OFRow
 	for _, c := range todo {
 		r := OFRow{ID: c.ext, Card: c.card, Date: c.tx.Date, Description: c.tx.Description, Amount: c.tx.Amount, Kind: c.tx.Kind, Payment: c.tx.Payment}
+		if c.iofRefund {
+			r.Status = OFSkipped
+			if e, ok := ofRefundedIOF(existing, c.tx, used); ok {
+				used[e.ID] = true
+				r.deleteID = e.ID
+				r.Note = "estorno do IOF de " + e.Date.Format("02/01/2006") + " (" + finance.BRL(e.Amount) + "): o IOF sai do cartão"
+			} else {
+				// the IOF may be entered later (a statement): its key stays
+				// unseen, so the next syncs (within the look-back) try again
+				r.Note = "estorno de IOF sem IOF de mesmo valor lançado antes"
+			}
+			rows = append(rows, r)
+			continue
+		}
 		if c.skip != "" {
 			r.Status, r.Note = OFSkipped, c.skip
 			rows = append(rows, r)
@@ -1051,7 +1093,13 @@ func abs64(v int64) int64 {
 func (s *Service) saveRows(rows []OFRow, r *OFItemSync) error {
 	var ins []db.TxInput
 	var seen []string
+	var del []int64
 	for _, row := range rows {
+		if row.deleteID != 0 {
+			del = append(del, row.deleteID)
+			seen = append(seen, ofIOFRefundKey(row.ID))
+			r.IOFRefunded++
+		}
 		switch row.Status {
 		case OFNew, OFRecurrence:
 			ins = append(ins, row.row)
@@ -1072,7 +1120,7 @@ func (s *Service) saveRows(rows []OFRow, r *OFItemSync) error {
 	if len(seen) == 0 && len(ins) == 0 {
 		return nil
 	}
-	if _, err := s.st.SaveOpenFinanceSync(ins, seen); err != nil {
+	if _, err := s.st.SaveOpenFinanceSync(ins, seen, del); err != nil {
 		return err
 	}
 	r.Imported = len(ins)
@@ -1137,4 +1185,42 @@ func (a *App) KeepOpenFinanceSynced(ctx context.Context, logf func(string, ...an
 			logf("Open Finance: %d carteira(s), %d lançamento(s) importado(s)", n, imp)
 		}
 	}
+}
+
+// ---------- IOF refunds ----------
+
+// ofIOFRefundDays is how far back an IOF refund looks for the IOF it gives back.
+const ofIOFRefundDays = 180
+
+// ofIOFRefundKey marks an IOF refund as applied (its IOF deleted).
+func ofIOFRefundKey(ext string) string { return "iof-estorno:" + ext }
+
+// isIOF reports whether a description names an IOF charge.
+func isIOF(desc string) bool {
+	for _, w := range strings.FieldsFunc(fold(desc), func(r rune) bool { return !unicode.IsLetter(r) }) {
+		if w == "iof" {
+			return true
+		}
+	}
+	return false
+}
+
+// ofRefundedIOF finds the IOF a refund gives back: an IOF on the card with
+// the same value (±1 centavo), on or before the refund and at most
+// ofIOFRefundDays earlier; the latest one wins.
+func ofRefundedIOF(existing []finance.Entry, refund TxIn, used map[int64]bool) (finance.Entry, bool) {
+	var best finance.Entry
+	found := false
+	for _, e := range existing {
+		if e.ID == 0 || e.Projected || used[e.ID] || e.Kind != finance.Expense || e.Payment != finance.Credit || !isIOF(e.Description) {
+			continue
+		}
+		if abs64(e.Amount-refund.Amount) > 1 || e.Date.After(refund.Date) || refund.Date.Sub(e.Date) > ofIOFRefundDays*24*time.Hour {
+			continue
+		}
+		if !found || e.Date.After(best.Date) {
+			best, found = e, true
+		}
+	}
+	return best, found
 }

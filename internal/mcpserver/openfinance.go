@@ -66,6 +66,7 @@ type ofSyncItemOut struct {
 	Skipped      int    `json:"skipped" jsonschema:"ignorados de propósito: pagamento da fatura pela conta, transferências entre contas próprias, estornos e pagamentos do cartão"`
 	Duplicates   int    `json:"duplicates" jsonschema:"já estavam no app (lançados à mão ou por fatura)"`
 	Error        string `json:"error,omitempty"`
+	IOFRefunded  int    `json:"iof_refunded,omitempty" jsonschema:"IOFs apagados porque o cartão os estornou depois (benefício)"`
 	BalanceError string `json:"balance_error,omitempty" jsonschema:"os saldos das contas e investimentos não foram lidos (as transações entraram)"`
 }
 
@@ -90,7 +91,7 @@ func (t *tools) syncOpenFinance(ctx context.Context, _ *mcp.CallToolRequest, _ s
 
 func syncItemOut(it app.OFItemSync) ofSyncItemOut {
 	return ofSyncItemOut{ID: it.ID, Bank: it.Connector, Status: it.Status, Imported: it.Imported, Recurrence: it.Recurrence,
-		Discarded: it.Discarded, Skipped: it.Skipped, Duplicates: it.Duplicates, Error: it.Error, BalanceError: it.BalanceError}
+		Discarded: it.Discarded, Skipped: it.Skipped, Duplicates: it.Duplicates, Error: it.Error, BalanceError: it.BalanceError, IOFRefunded: it.IOFRefunded}
 }
 
 type ofIDIn struct {

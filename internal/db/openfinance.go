@@ -175,9 +175,14 @@ func (s *Store) SetOpenFinanceBank(id int64, on bool) error {
 
 // SaveOpenFinanceSync inserts the imported transactions and marks every id
 // in seen as handled, all or nothing.
-func (s *Store) SaveOpenFinanceSync(ins []TxInput, seen []string) ([]int64, error) {
+func (s *Store) SaveOpenFinanceSync(ins []TxInput, seen []string, del []int64) ([]int64, error) {
 	var ids []int64
 	err := s.InTx(func(s *Store) error {
+		for _, id := range del {
+			if err := s.exec(`DELETE FROM transactions WHERE id = $1`, id); err != nil {
+				return err
+			}
+		}
 		for _, in := range ins {
 			id, err := s.insert(txInsert, s.txArgs(in)...)
 			if err != nil {
