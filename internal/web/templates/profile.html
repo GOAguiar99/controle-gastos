@@ -7,6 +7,7 @@
   {{if .MCPEnabled}}<a href="/perfil/agentes" {{if eq .Tab "agentes"}}class="on" aria-current="page"{{end}}>Agentes de IA</a>{{end}}
   <a href="/perfil/compartilhar" {{if eq .Tab "compartilhar"}}class="on" aria-current="page"{{end}}>Compartilhar</a>
   {{if .OFAllowed}}<a href="/perfil/open-finance" {{if eq .Tab "open-finance"}}class="on" aria-current="page"{{end}}>Open Finance</a>{{end}}
+  {{if .InvestOn}}<a href="/perfil/binance" {{if eq .Tab "binance"}}class="on" aria-current="page"{{end}}>Binance</a>{{end}}
 </nav>
 
 {{if eq .Tab "conta"}}
@@ -88,6 +89,15 @@
         <noscript><button class="btn small">Salvar</button></noscript>
       </form>
       <p class="hint">Ligado: cada compra no crédito cai na fatura do cartão e sai do caixa no vencimento, e o menu Cartões aparece. Desligado: gastos no crédito saem do caixa na data da compra, como antes; o que já está em faturas continua como está.</p>
+    </article>
+
+    <article class="card" id="investimentos">
+      <div class="card-head"><h2>Investimentos</h2></div>
+      <form method="post" action="/config/investimentos" class="form">
+        <label class="check"><input type="checkbox" name="enabled" {{if .InvestOn}}checked{{end}} data-autosubmit-check> Usar o módulo de investimentos</label>
+        <noscript><button class="btn small">Salvar</button></noscript>
+      </form>
+      <p class="hint">Ligado: o menu Investimentos aparece, o Caixa hoje da página inicial leva até ele e mostra o patrimônio (caixa + cripto da Binance + bens como apartamento ou carro). Desligado: só o caixa, como antes; o que já foi cadastrado fica guardado.</p>
     </article>
   </div>
   <div class="stack">
@@ -361,6 +371,60 @@
       <li>Conta fixa ou receita já lançada no mês (luz, gás, condomínio, salário…) não se repete, mesmo com valor diferente.</li>
       <li>O que já está no app não se repete. Para tirar algo, apague o lançamento: ele não volta.</li>
       <li>Categoria errada? Troque: o app passa a usar a sua escolha para o estabelecimento.</li>
+    </ul>
+  </details>
+</div>
+{{end}}
+{{if eq .Tab "binance"}}
+<div class="of-page narrow-col">
+  <article class="card of-account" id="binance-key">
+    {{if .BN.Configured}}
+    <div class="of-row">
+      <div><strong>Chave da Binance</strong> <span class="pill ok">só leitura · …{{.BN.KeyHint}}</span><br><span class="muted">Secret guardado cifrado.</span></div>
+      <details class="of-more"><summary class="btn small ghost">Trocar</summary>
+        <form method="post" action="/config/binance" class="form" autocomplete="off">
+          <label>API Key<input name="api_key" required maxlength="128" spellcheck="false"></label>
+          <label>Secret Key<input name="secret_key" type="password" required maxlength="128" autocomplete="new-password"></label>
+          <button class="btn">Salvar</button>
+        </form>
+        <form method="post" action="/config/binance/remover" data-confirm="Remover a chave da Binance deste app? Os saldos guardados também saem."><button class="btn small ghost">Remover chave</button></form>
+      </details>
+    </div>
+    {{else if .BNEnabled}}
+    <h2>Conecte sua Binance (só leitura)</h2>
+    <ol class="steps">
+      <li>Na Binance, vá em <b>Perfil → Gerenciamento de API</b> e crie uma chave (tipo gerada pelo sistema).</li>
+      <li>Deixe marcado <b>só</b> “Enable Reading”. Negociar, sacar, transferir, margem e futuros precisam ficar desligados: o app recusa a chave se não estiverem.</li>
+      <li>Copie a API Key e a Secret Key (a secret só aparece na hora).</li>
+    </ol>
+    <form method="post" action="/config/binance" class="form" autocomplete="off">
+      <label>API Key<input name="api_key" required maxlength="128" spellcheck="false"></label>
+      <label>Secret Key<input name="secret_key" type="password" required maxlength="128" autocomplete="new-password"></label>
+      <button class="btn primary">Salvar</button>
+    </form>
+    {{else}}
+    <h2>Binance</h2>
+    <p class="muted">O servidor ainda não tem a chave para guardar credenciais (APP_DATA_KEY): avise o administrador.</p>
+    {{end}}
+  </article>
+
+  {{if .BN.Configured}}
+  <article class="card" id="binance-saldos">
+    <div class="of-row">
+      <div><strong>Cripto hoje: {{brl .BN.TotalCents}}</strong><br><span class="muted">{{if isZeroTime .BN.SyncedAt}}ainda não atualizou{{else}}atualizado {{ago .BN.SyncedAt $.Now}}{{end}}</span></div>
+      <a class="btn small" href="/investimentos#cripto">Saldos e ganho →</a>
+    </div>
+    {{if .BN.SyncError}}<p class="of-alert"><span>{{.BN.SyncError}}</span></p>{{end}}
+  </article>
+  {{end}}
+
+  <details class="card more-details">
+    <summary>Como funciona</summary>
+    <ul class="of-how">
+      <li>Só leitura: o app confere na Binance as permissões da chave ao salvar e a cada atualização, e recusa qualquer chave que possa negociar, sacar ou transferir.</li>
+      <li>Entram Spot, Financiamento e Simple Earn (flexível e bloqueado). Futuros, margem e outras carteiras não aparecem. Os saldos, o valor investido e o ganho ficam em <a class="link" href="/investimentos#cripto">Investimentos</a>.</li>
+      <li>Os valores em reais usam os preços da própria Binance (par em BRL, ou via USDT/BTC). Fica no patrimônio, fora do caixa: não entra nas receitas, nos gastos nem na projeção.</li>
+      <li>Dica: na Binance, restrinja a chave ao IP do servidor para mais segurança.</li>
     </ul>
   </details>
 </div>

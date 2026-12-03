@@ -91,7 +91,7 @@ func New(ctx context.Context, a *app.App, cfg Config, mcp http.Handler) (*Server
 		}
 		s.google = g
 	}
-	pages := []string{"dashboard", "list", "recurrences", "debts", "profile", "edit_tx", "login", "privacy", "terms", "pending", "admin", "guide", "cards", "statement", "trust"}
+	pages := []string{"dashboard", "list", "recurrences", "debts", "profile", "edit_tx", "login", "privacy", "terms", "pending", "admin", "guide", "cards", "statement", "trust", "investments"}
 	for _, p := range pages {
 		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/partials.html", "templates/"+p+".html")
 		if err != nil {
@@ -175,6 +175,16 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /perfil/open-finance/{id}/revisar", s.reviewOpenFinance)
 	mux.HandleFunc("POST /config/open-finance/{id}/importar", s.importOpenFinance)
 	mux.HandleFunc("POST /config/open-finance/{id}/conta", s.setOpenFinanceBank)
+	mux.HandleFunc("GET /investimentos", s.investmentsPage)
+	mux.HandleFunc("POST /investimentos/bens", s.saveAsset)
+	mux.HandleFunc("POST /investimentos/bens/{id}", s.saveAsset)
+	mux.HandleFunc("POST /investimentos/bens/{id}/excluir", s.deleteAsset)
+	mux.HandleFunc("POST /investimentos/cripto/ajuste", s.saveCryptoAdjust)
+	mux.HandleFunc("POST /investimentos/cripto/atualizar", s.refreshCrypto)
+	mux.HandleFunc("GET /perfil/binance", s.binancePage)
+	mux.HandleFunc("POST /config/investimentos", s.saveInvestmentsModule)
+	mux.HandleFunc("POST /config/binance", s.saveBinanceKey)
+	mux.HandleFunc("POST /config/binance/remover", s.deleteBinanceKey)
 	// the old Config page lives in the profile now
 	mux.Handle("GET /config", http.RedirectHandler("/perfil", http.StatusMovedPermanently))
 	mux.HandleFunc("POST /config/orcamento", s.saveBudget)
@@ -259,6 +269,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, dat
 		data["User"] = a.User
 		data["PendingRecs"] = svc.Store().PendingRecurrences()
 		data["CardsOn"] = svc.CardsEnabled()
+		data["InvestOn"] = svc.InvestmentsEnabled()
 		data["Section"] = sectionOf(name, data["IsIncome"] == true)
 		data["Quick"] = s.quickAdd(r, data)
 		data["Shared"] = s.app.IsShared(r.Context(), a)
@@ -298,6 +309,8 @@ func sectionOf(name string, income bool) string {
 		return "inicio"
 	case "debts":
 		return "dividas"
+	case "investments":
+		return "investimentos"
 	case "list", "recurrences", "edit_tx":
 		if income {
 			return "receitas"
@@ -494,10 +507,29 @@ var funcs = template.FuncMap{
 	"pct2":       func(f float64) string { return strings.Replace(strconv.FormatFloat(f, 'f', 2, 64), ".", ",", 1) },
 	"isZeroTime": func(t time.Time) bool { return t.IsZero() },
 	"ago":        ago,
+	"cryptoQty":  cryptoQty,
+	"walletName": walletName,
 	"intervals":  func() []option { return intervalOptions },
 	"newDebt":    func() db.Debt { return db.Debt{} },
-	"newCard":    func() finance.CreditCard { return finance.CreditCard{} },
-	"monthURL":   monthURL,
+	"newAsset":   func(today time.Time) db.Asset { return db.Asset{ValueDate: today} },
+	// signed is a money amount with its sign: "+R$ 1.234,56" / "-R$ 12,00"
+	"signed": func(cents int64) template.HTML {
+		if cents > 0 {
+			return moneySpan("+" + finance.BRL(cents))
+		}
+		return moneySpan(finance.BRL(cents))
+	},
+	// gainPct is a gain already in percent with its sign: "+12,3%"
+	// (template.HTML: a bare "+" would be escaped; the text is only digits and signs)
+	"gainPct": func(p float64) template.HTML {
+		s := strings.Replace(fmt.Sprintf("%.1f%%", p), ".", ",", 1)
+		if p > 0 {
+			s = "+" + s
+		}
+		return template.HTML(s)
+	},
+	"newCard":  func() finance.CreditCard { return finance.CreditCard{} },
+	"monthURL": monthURL,
 	"dict": func(kv ...any) map[string]any {
 		m := map[string]any{}
 		for i := 0; i+1 < len(kv); i += 2 {

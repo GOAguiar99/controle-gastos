@@ -67,6 +67,9 @@ type App struct {
 	// OpenFinanceFactory builds a Pluggy client from a wallet's credentials
 	// (nil = the real Pluggy, one cached client per account; tests replace it).
 	OpenFinanceFactory func(clientID, secret string) OpenFinance
+	// BinanceFactory builds a Binance client from a wallet's read-only key
+	// (nil = the real api.binance.com; tests replace it).
+	BinanceFactory func(apiKey, secret string) Binance
 
 	pluggyMu sync.Mutex
 	pluggies map[string]*Pluggy
@@ -130,7 +133,17 @@ func (a *App) Today() time.Time { return finance.DateOnly(a.now().In(a.loc)) }
 // reach that ledger's rows.
 func (a *App) For(ctx context.Context, actor Actor) *Service {
 	return New(a.db.Ledger(actor.LedgerID).WithContext(ctx).WithUser(actor.User.ID), a.loc).withClock(a.now).withFX(a.FX).
-		withOF(actor.User.OpenFinance && a.Sealer != nil, a.openFinanceClient, a.Sealer).withMembers(a.memberNames(ctx, actor.LedgerID))
+		withOF(actor.User.OpenFinance && a.Sealer != nil, a.openFinanceClient, a.Sealer).withMembers(a.memberNames(ctx, actor.LedgerID)).
+		withBinance(a.binanceClient, a.Sealer)
+}
+
+// binanceClient builds the Binance client of a wallet's key (stateless: a
+// signed request needs no session).
+func (a *App) binanceClient(apiKey, secret string) Binance {
+	if a.BinanceFactory != nil {
+		return a.BinanceFactory(apiKey, secret)
+	}
+	return NewBinance(apiKey, secret)
 }
 
 // AllowList parses "a@x.com, b@y.com" into an AllowEmail func; "*" allows

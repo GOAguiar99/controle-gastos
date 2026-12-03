@@ -54,6 +54,9 @@ type Service struct {
 	ofTried   bool
 	ofFactory func(clientID, secret string) OpenFinance
 	sealer    *Sealer
+	// Binance: builds a client from the wallet's read-only key (nil: the
+	// server has no APP_DATA_KEY to keep the secret).
+	bnFactory func(apiKey, secret string) Binance
 }
 
 // SetFX sets where missing exchange rates are fetched from (tests).
@@ -78,6 +81,20 @@ func (s *Service) SetOpenFinance(o OpenFinance) { s.of, s.ofAllowed, s.ofTried =
 // how to build a client from credentials and the key that seals them (tests).
 func (s *Service) SetOpenFinanceAccess(allowed bool, factory func(clientID, secret string) OpenFinance, sealer *Sealer) {
 	s.ofAllowed, s.ofFactory, s.sealer, s.of, s.ofTried = allowed, factory, sealer, nil, false
+}
+
+// SetBinanceAccess sets what App.For sets for Binance: how to build a
+// client from a key and the key that seals the secret (tests).
+func (s *Service) SetBinanceAccess(factory func(apiKey, secret string) Binance, sealer *Sealer) {
+	s.bnFactory, s.sealer = factory, sealer
+}
+
+func (s *Service) withBinance(factory func(apiKey, secret string) Binance, sealer *Sealer) *Service {
+	if sealer == nil {
+		factory = nil
+	}
+	s.bnFactory = factory
+	return s
 }
 
 // SetMembers sets how to read the wallet's members' names (tests).

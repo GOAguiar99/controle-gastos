@@ -108,6 +108,34 @@ libera `cdn.pluggy.ai`/`connect.pluggy.ai` no CSP. Não há webhook (nenhuma URL
 Uso pessoal: o conector Meu Pluggy funciona na conta gratuita/de desenvolvimento da Pluggy. Para outras pessoas
 conectarem os próprios bancos, a Pluggy normalmente exige o plano de produção.
 
+## Binance (só leitura)
+
+Com o módulo de investimentos ligado, cada carteira pode cadastrar uma chave de API da Binance em Perfil → Binance para ver os saldos de cripto em reais.
+A chave precisa ser **só de leitura**: ao salvar e a cada atualização o app lê `/sapi/v1/account/apiRestrictions` e
+recusa a chave se qualquer permissão além de leitura estiver ligada (negociar, sacar, transferir, margem, futuros, ou
+qualquer flag `enable*`/`permits*` nova). Se a chave ganhar uma permissão depois, a atualização falha e a foto dos
+saldos é apagada.
+
+Entram Spot, Financiamento (funding) e Simple Earn (flexível e bloqueado); os tokens `LD…` do Spot, que são recibos do
+Earn, não contam duas vezes. Os valores em reais vêm dos próprios pares da Binance (`XBRL`, ou via USDT/USDC/BTC). Os
+saldos ficam guardados como uma foto (`binance_accounts`) e se atualizam no botão "Atualizar" ou com `refresh_binance`
+no MCP; `get_crypto_balances` lê a foto. É só patrimônio: não entra no caixa, nas receitas, nos gastos nem na projeção.
+
+O **valor investido** vem do histórico em reais da Binance: depósitos (Pix/TED) e compras direto no cartão ou banco,
+menos saques. Compras pagas com o saldo da conta ("Cash Balance") ficam de fora porque gastam um depósito já contado;
+outras moedas viram reais pela PTAX do dia. Esse histórico pesa 45 000 no limite por conta da Binance, então é relido
+no máximo a cada hora. Cripto vinda de outra corretora ou carteira não tem custo conhecido: entra por um ajuste manual.
+
+## Investimentos
+
+É um módulo que vem **desligado** (Perfil → Preferências → "Usar o módulo de investimentos", ou `set_investments_module`
+no MCP), para o app continuar simples para quem só quer o caixa. Desligado, somem o menu Investimentos, a aba Perfil →
+Binance e o link do "Caixa hoje"; o que já foi cadastrado fica guardado. Ligado, `/investimentos` mostra o patrimônio: o caixa de liquidez diária (o "Caixa hoje" da home, que leva para lá), a cripto
+com investido e ganho em R$ e %, e outros bens informados à mão (apartamento, carro...) com valor numa data e
+valorização anual, estimados dia a dia até hoje. Só o caixa entra no fluxo e na projeção. No MCP: `get_investments`,
+`save_asset`, `delete_asset` e `set_crypto_adjustment`.
+O secret é cifrado com `APP_DATA_KEY`, como o da Pluggy, e cadastrar a chave é só pela web.
+
 ## Rodar localmente
 
 Requer Go 1.26+ e PostgreSQL 15+ (um container serve).
@@ -143,7 +171,7 @@ Variáveis de ambiente:
 | `DATABASE_URL` | — | conexão PostgreSQL (papel comum, sem superuser/BYPASSRLS) |
 | `ADDR` | `:8080` | endereço HTTP |
 | `APP_TZ` | `America/Sao_Paulo` | fuso usado para "hoje" |
-| `APP_DATA_KEY` | — | chave (64 hex: `openssl rand -hex 32`) que cifra no banco as credenciais Pluggy de cada carteira; sem ela, o Open Finance fica indisponível. Trocar a chave invalida as credenciais salvas |
+| `APP_DATA_KEY` | — | chave (64 hex: `openssl rand -hex 32`) que cifra no banco as credenciais Pluggy e a chave da Binance de cada carteira; sem ela, o Open Finance e a Binance ficam indisponíveis. Trocar a chave invalida as credenciais salvas |
 | `METRICS_ADDR` | — | endereço das métricas Prometheus (`/metrics`), só loopback, ex.: `127.0.0.1:9091`; vazio = desligado |
 | `APP_INSECURE_NO_AUTH` | — | `1` liga o login de desenvolvimento (recusado fora de localhost) |
 
