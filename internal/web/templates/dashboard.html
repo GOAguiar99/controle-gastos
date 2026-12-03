@@ -39,6 +39,29 @@
       <span class="kpi-sub{{if .Over}} warn-text{{end}}"><span class="legend-dash" aria-hidden="true"></span>ritmo da meta · Projeção {{brl .Projected}}{{if .Over}} · passa da meta{{end}}</span>
     </article>
   </div>
+  {{with $.BudHow}}
+  <details class="card budget-how" id="orc-how">
+    <summary>Como calculamos <span class="muted">· quais categorias contam</span></summary>
+    <p class="hint">O orçamento soma as <strong>compras do dia a dia</strong> de {{$.Budget.Month.LongLabel}} até hoje, cada uma na data em que foi feita (no cartão, antes da fatura; parcelada pelo valor total no dia da compra).
+      Contas fixas, recorrências e parcelas de dívida nunca entram: já estão no fluxo. Desmarque as categorias que não são do dia a dia (como uma reforma); elas saem também da previsão de gastos.</p>
+    <form method="post" action="/orcamento/categorias">
+      <ul class="budget-cats">
+        {{range .Rows}}<li class="{{if not .InBudget}}off{{end}}">
+          <label class="check"><input type="checkbox" name="in" value="{{.ID}}" {{if .InBudget}}checked{{end}} data-autosubmit-check> {{.Name}}</label>
+          <span class="num{{if not .Amount}} muted{{end}}">{{brl .Amount}}</span>
+        </li>{{end}}
+      </ul>
+      <noscript><button class="btn small">Salvar</button></noscript>
+    </form>
+    <ul class="forecast-months budget-sum">
+      <li class="avg"><span>Conta no orçamento</span><strong>{{brl .Counted}}</strong></li>
+      {{if .Left}}<li><span>Categorias desmarcadas</span><strong class="muted">{{brl .Left}}</strong></li>{{end}}
+      {{if .Fixed}}<li><span>Contas fixas e recorrências (fora)</span><strong class="muted">{{brl .Fixed}}</strong></li>{{end}}
+      {{if .Debt}}<li><span>Parcelas de dívida (fora)</span><strong class="muted">{{brl .Debt}}</strong></li>{{end}}
+    </ul>
+    <p class="hint"><a href="/perfil/categorias">Gerenciar categorias</a></p>
+  </details>
+  {{end}}
   {{else}}
   <div class="card budget-empty">
     <span>Defina uma meta mensal de compras para ver quanto ainda dá para gastar na semana.</span>
@@ -146,7 +169,7 @@
         {{range $i, $m := .Fc.Base.Months}}<li><span>{{$m.Label}}</span><strong>{{brl (index $.Fc.Base.Samples $i)}}</strong></li>{{end}}
         <li class="avg"><span>Média ({{len .Fc.Base.Months}} meses)</span><strong>{{brl .Fc.Base.Average}}</strong></li>
       </ul>
-      <p class="hint"><strong>Dia a dia</strong> é tudo que não é conta fixa, recorrência, parcela de dívida ou gasto da categoria Reforma: mercado, transporte, compras, faturas do cartão. Contas fixas e dívidas já entram no fluxo pelas recorrências.
+      <p class="hint"><strong>Dia a dia</strong> é tudo que não é conta fixa, recorrência, parcela de dívida ou gasto de uma categoria fora do orçamento (como Reforma; escolha em Orçamento → Como calculamos): mercado, transporte, compras, faturas do cartão. Contas fixas e dívidas já entram no fluxo pelas recorrências.
         Em cada mês daqui para frente contamos {{brl .Fc.Base.Average}}: o que já está lançado (parcelas, fatura aberta) entra dentro desse valor, e o que passar dele aparece em <em>Acima da média</em>.
         Seu mês mais leve foi {{brl .Fc.Base.Min}} e o mais pesado, {{brl .Fc.Base.Max}}. É estimativa: não vira lançamento nem muda receitas e gastos do mês.</p>
     </details>
@@ -232,7 +255,7 @@
     <h2 id="dlg-meta-t">Meta do mês</h2>
     <input type="hidden" name="back" value="/">
     <label>Gasto do dia a dia (R$)<input name="budget" value="{{with .Budget}}{{if .Set}}{{money .Target}}{{end}}{{end}}" inputmode="decimal" placeholder="7.000,00" data-money></label>
-    <p class="hint">Sem contas fixas, dívidas e Reforma. Vazio desliga.</p>
+    <p class="hint">Sem contas fixas, dívidas e as categorias que você deixou fora do orçamento. Vazio desliga.</p>
     <div class="card-actions"><button class="btn primary">Salvar</button><button type="button" class="btn ghost" data-dialog-close>Cancelar</button></div>
   </form>
 </dialog>

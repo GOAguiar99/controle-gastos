@@ -1,9 +1,6 @@
 package finance
 
-import (
-	"strings"
-	"time"
-)
+import "time"
 
 // ForecastCategory names the estimated day-to-day spending added to the cash flow.
 const ForecastCategory = "Previsão de gastos"
@@ -15,17 +12,17 @@ const forecastDay = 15
 const MinForecastMonths = 3
 
 // ReformCategory names one-off renovation spending (architect, builders,
-// furniture). It stays out of the day-to-day average: in the past it would
-// inflate the estimate, and future payments are launched on their own.
+// furniture). A category with this name starts out of the day-to-day
+// spending (Entry.OffBudget): in the past it would inflate the estimate, and
+// future payments are launched on their own.
 const ReformCategory = "Reforma"
 
 // Variable reports whether e is day-to-day spending: an expense that is not
-// fixed (recurrence) nor a debt payment, not renovation (ReformCategory) and
-// not an estimate itself. Card purchases, installments and undetailed fatura
-// totals all count.
+// fixed (recurrence) nor a debt payment, whose category counts in the budget
+// (not OffBudget) and that is not an estimate itself. Card purchases,
+// installments and undetailed fatura totals all count.
 func (e Entry) Variable() bool {
-	return e.Kind == Expense && !e.Fixed && e.RecurrenceID == 0 && e.DebtID == 0 && !e.Forecast &&
-		!strings.EqualFold(strings.TrimSpace(e.Category), ReformCategory)
+	return e.Kind == Expense && !e.Fixed && e.RecurrenceID == 0 && e.DebtID == 0 && !e.Forecast && !e.OffBudget
 }
 
 // VariableByMonth sums the variable spending of each month in [from, to],

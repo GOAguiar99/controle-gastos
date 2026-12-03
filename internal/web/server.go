@@ -163,6 +163,7 @@ func (s *Server) Handler() http.Handler {
 
 	mux.HandleFunc("GET /perfil", s.profilePage(tabAccount))
 	mux.HandleFunc("GET /perfil/preferencias", s.profilePage(tabPrefs))
+	mux.HandleFunc("GET /perfil/categorias", s.profilePage(tabCategories))
 	mux.HandleFunc("GET /perfil/agentes", s.profilePage(tabAgents))
 	mux.HandleFunc("GET /perfil/compartilhar", s.profilePage(tabShare))
 	mux.HandleFunc("GET /perfil/open-finance", s.openFinancePage)
@@ -197,6 +198,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /config/contas/{id}/excluir", s.deleteCashAccount)
 	mux.HandleFunc("POST /config/contas/{id}/open-finance", s.cashAccountSources)
 	mux.HandleFunc("POST /config/categorias", s.addCategory)
+	mux.HandleFunc("POST /config/categorias/{id}/renomear", s.renameCategory)
+	mux.HandleFunc("POST /config/categorias/{id}/excluir", s.deleteCategory)
+	mux.HandleFunc("POST /config/categorias/{id}/orcamento", s.categoryBudget)
+	mux.HandleFunc("POST /orcamento/categorias", s.budgetCategories)
 	mux.HandleFunc("GET /export/lancamentos.csv", s.exportCSV)
 	mux.HandleFunc("GET /export/dados.json", s.exportJSON)
 	mux.HandleFunc("POST /config/excluir-conta", s.deleteAccount)
@@ -533,6 +538,7 @@ var funcs = template.FuncMap{
 	},
 	"newCard":  func() finance.CreditCard { return finance.CreditCard{} },
 	"monthURL": monthURL,
+	"useText":  app.UseText,
 	"dict": func(kv ...any) map[string]any {
 		m := map[string]any{}
 		for i := 0; i+1 < len(kv); i += 2 {

@@ -191,6 +191,7 @@ type Entry struct {
 	DebtID                      int64
 	Projected                   bool
 	Forecast                    bool   // estimated day-to-day spending (projected, cash flow only)
+	OffBudget                   bool   // its category does not count as day-to-day spending (budget, forecast)
 	CreatedByID                 int64  // user who entered it (0 = unknown or projected)
 	CreatedBy                   string // their name (or email)
 	// Entered in another currency: Amount is in reais, converted at FXRate

@@ -102,10 +102,21 @@ type Category struct {
 	ID   int64
 	Name string
 	Kind finance.Kind
+	// InBudget: the category's expenses count as day-to-day spending (the
+	// budget and the spending forecast).
+	InBudget bool
+}
+
+const catCols = `id, name, kind, in_budget`
+
+func scanCat(sc interface{ Scan(...any) error }) (Category, error) {
+	var c Category
+	err := sc.Scan(&c.ID, &c.Name, &c.Kind, &c.InBudget)
+	return c, err
 }
 
 func (s *Store) Categories(kind finance.Kind) ([]Category, error) {
-	q := `SELECT id, name, kind FROM categories`
+	q := `SELECT ` + catCols + ` FROM categories`
 	args := []any{}
 	if kind != "" {
 		q += ` WHERE kind = $1`
@@ -119,8 +130,8 @@ func (s *Store) Categories(kind finance.Kind) ([]Category, error) {
 	defer rows.Close()
 	var out []Category
 	for rows.Next() {
-		var c Category
-		if err := rows.Scan(&c.ID, &c.Name, &c.Kind); err != nil {
+		c, err := scanCat(rows)
+		if err != nil {
 			return nil, err
 		}
 		out = append(out, c)
@@ -139,9 +150,76 @@ func (s *Store) EnsureCategory(name string, kind finance.Kind) (int64, error) {
 }
 
 func (s *Store) Category(id int64) (Category, error) {
-	var c Category
-	err := s.queryRow(`SELECT id, name, kind FROM categories WHERE id = $1`, id).Scan(&c.ID, &c.Name, &c.Kind)
-	return c, err
+	return scanCat(s.queryRow(`SELECT `+catCols+` FROM categories WHERE id = $1`, id))
+}
+
+// CategoryUse counts what points at a category.
+type CategoryUse struct {
+	Transactions int
+	Recurrences  int
+	Rules        int
+}
+
+// InUse reports whether anything points at the category.
+func (u CategoryUse) InUse() bool { return u.Transactions+u.Recurrences+u.Rules > 0 }
+
+// CategoryUses counts, per category id, its transactions, recurrences and
+// remembered merchants (categories nothing points at are absent).
+func (s *Store) CategoryUses() (map[int64]CategoryUse, error) {
+	rows, err := s.query(`SELECT category_id, 't', count(*) FROM transactions GROUP BY category_id
+		UNION ALL SELECT category_id, 'r', count(*) FROM recurrences GROUP BY category_id
+		UNION ALL SELECT category_id, 'm', count(*) FROM category_rules GROUP BY category_id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]CategoryUse{}
+	for rows.Next() {
+		var id int64
+		var what string
+		var n int
+		if err := rows.Scan(&id, &what, &n); err != nil {
+			return nil, err
+		}
+		u := out[id]
+		switch what {
+		case "t":
+			u.Transactions = n
+		case "r":
+			u.Recurrences = n
+		default:
+			u.Rules = n
+		}
+		out[id] = u
+	}
+	return out, rows.Err()
+}
+
+// RenameCategory changes a category's name.
+func (s *Store) RenameCategory(id int64, name string) error {
+	return s.exec(`UPDATE categories SET name = $1 WHERE id = $2`, name, id)
+}
+
+// SetCategoryInBudget sets whether the category counts as day-to-day spending.
+func (s *Store) SetCategoryInBudget(id int64, in bool) error {
+	return s.exec(`UPDATE categories SET in_budget = $1 WHERE id = $2`, in, id)
+}
+
+// MoveCategory points every transaction, recurrence and remembered merchant of
+// category from at category to.
+func (s *Store) MoveCategory(from, to int64) error {
+	for _, t := range []string{"transactions", "recurrences", "category_rules"} {
+		if err := s.exec(`UPDATE `+t+` SET category_id = $1 WHERE category_id = $2`, to, from); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// DeleteCategory deletes a category (its remembered merchants go with it;
+// transactions and recurrences still pointing at it make it fail).
+func (s *Store) DeleteCategory(id int64) error {
+	return s.exec(`DELETE FROM categories WHERE id = $1`, id)
 }
 
 // ---------- transactions ----------
@@ -178,7 +256,7 @@ type TxInput struct {
 	ExternalID string
 }
 
-const txSelect = `SELECT t.id, t.kind, t.date, t.amount_cents, t.category_id, c.name, t.payment_method, t.fixed, t.description,
+const txSelect = `SELECT t.id, t.kind, t.date, t.amount_cents, t.category_id, c.name, NOT c.in_budget, t.payment_method, t.fixed, t.description,
 	COALESCE(t.recurrence_id, 0), COALESCE(t.occurrence_month, ''), COALESCE(t.debt_id, 0),
 	COALESCE(t.created_by, 0), COALESCE(NULLIF(u.name, ''), u.email, ''),
 	COALESCE(t.card_id, 0), COALESCE(k.name, ''), COALESCE(t.statement_month, ''), t.cash_date,
@@ -191,7 +269,7 @@ func scanTx(sc interface{ Scan(...any) error }) (finance.Entry, error) {
 	var e finance.Entry
 	var statement string
 	var cash *time.Time
-	err := sc.Scan(&e.ID, &e.Kind, &e.Date, &e.Amount, &e.CategoryID, &e.Category, &e.Payment, &e.Fixed, &e.Description,
+	err := sc.Scan(&e.ID, &e.Kind, &e.Date, &e.Amount, &e.CategoryID, &e.Category, &e.OffBudget, &e.Payment, &e.Fixed, &e.Description,
 		&e.RecurrenceID, &e.OccMonth, &e.DebtID, &e.CreatedByID, &e.CreatedBy,
 		&e.CardID, &e.Card, &statement, &cash, &e.InstallmentGroup, &e.InstallmentN, &e.InstallmentOf,
 		&e.Currency, &e.OrigAmount, &e.FXRate)

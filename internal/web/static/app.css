@@ -1155,3 +1155,21 @@ dialog.dlg h2 { margin: 0 0 8px; font-size: 1.1rem; }
 /* "Caixa hoje" leads to Investimentos */
 .kpi-link { color: inherit; text-decoration: none; }
 .kpi-link:hover .kpi-value, .kpi-link:focus-visible .kpi-value { text-decoration: underline; text-underline-offset: 3px; }
+
+/* Orçamento → Como calculamos: which categories count */
+.budget-how { margin: 0 0 16px; }
+.budget-how summary { cursor: pointer; font-weight: 600; }
+.budget-cats { list-style: none; padding: 0; margin: 10px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 16px; }
+.budget-cats li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--soft); }
+.budget-cats li.off label { color: var(--muted); text-decoration: line-through; }
+.budget-cats .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.budget-sum { margin-top: 12px; }
+
+/* Perfil → Categorias */
+.cat-table td { vertical-align: top; }
+.cat-table .cat-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.cat-table details > summary { list-style: none; cursor: pointer; }
+.cat-table details > summary::-webkit-details-marker { display: none; }
+.cat-table details[open] { flex-basis: 100%; }
+.cat-table details .inline-form { margin-top: 8px; }
+.cat-table .tag { font-size: .75rem; padding: 1px 6px; border-radius: 999px; background: var(--soft); color: var(--muted); margin-left: 4px; }

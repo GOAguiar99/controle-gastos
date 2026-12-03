@@ -52,13 +52,13 @@ func (t *tools) register(s *mcp.Server) {
 		Description: "Escolhe a moeda em que o app mostra totais, dashboard e fluxo (padrão BRL), convertidos pela PTAX mais recente. Os valores continuam guardados em reais e as tools continuam respondendo em reais. Só quando o usuário pedir."},
 		t.setDisplayCurrency)
 	addTool(s, &mcp.Tool{Name: "list_categories", Annotations: readOnly,
-		Description: "Categorias existentes, com tipo. A categoria diz o que foi comprado; como foi pago fica em cada lançamento (payment_method)."}, t.listCategories)
+		Description: "Categorias existentes, com tipo, quantos lançamentos, recorrências e memórias de estabelecimento usam cada uma e, nas de gasto, se conta no orçamento (in_budget: gasto do dia a dia, que entra no orçamento e na previsão de gastos). A categoria diz o que foi comprado; como foi pago fica em cada lançamento (payment_method)."}, t.listCategories)
 	addTool(s, &mcp.Tool{Name: "list_recurrences", Annotations: readOnly,
 		Description: "Recorrências (receitas/gastos que se repetem) com periodicidade, término e próximos meses. pending=true são sugestões (parcelas de financiamento novo) ainda não adicionadas."}, t.listRecurrences)
 	addTool(s, &mcp.Tool{Name: "list_debts", Annotations: readOnly,
 		Description: "Dívidas e financiamentos com saldo atual, pagamentos e, para SAC/Price, parcelas pagas e juros restantes."}, t.listDebts)
 	addTool(s, &mcp.Tool{Name: "get_budget", Annotations: readOnly,
-		Description: "Orçamento da carteira, em compras (não em caixa): meta mensal das compras do dia a dia (sem contas fixas, recorrências, dívidas e Reforma), cada compra na data em que foi feita (cartão antes da fatura; parcelada pelo valor total no dia da compra), quanto já foi comprado e quanto resta, a cota fixa da semana de segunda a domingo (meta × 12 ÷ 52), a projeção do mês e as compras de cada dia do mês (daily_brl)."}, t.getBudget)
+		Description: "Orçamento da carteira, em compras (não em caixa): meta mensal das compras do dia a dia (sem contas fixas, recorrências, dívidas e as categorias fora do orçamento, como Reforma: list_categories in_budget), cada compra na data em que foi feita (cartão antes da fatura; parcelada pelo valor total no dia da compra), quanto já foi comprado e quanto resta, a cota fixa da semana de segunda a domingo (meta × 12 ÷ 52), a projeção do mês e as compras de cada dia do mês (daily_brl)."}, t.getBudget)
 	addTool(s, &mcp.Tool{Name: "get_limits", Annotations: readOnly,
 		Description: "Se o módulo de cartões está ligado e o limite de crédito de cada cartão: limite, usado (faturas ainda não pagas, com as parcelas futuras) e disponível. O limite se define em save_card."}, t.getLimits)
 	addTool(s, &mcp.Tool{Name: "list_cards", Annotations: readOnly,
@@ -129,6 +129,10 @@ func (t *tools) register(s *mcp.Server) {
 		Description: "Exclui uma conta do caixa (o caixa informado antes não muda)."}, t.deleteCashAccount)
 	addTool(s, &mcp.Tool{Name: "add_category", Annotations: idempotent,
 		Description: "Cria uma categoria (se já existir com o mesmo nome, retorna a existente)."}, t.addCategory)
+	addTool(s, &mcp.Tool{Name: "rename_category", Annotations: idempotent,
+		Description: "Renomeia uma categoria (id de list_categories); os lançamentos, recorrências e memórias vão junto. Se já existe outra com o novo nome, recusa: para juntar as duas use delete_category com move_to. \"Fatura cartão\" e \"Financiamento\" são usadas pelo app pelo nome e não podem ser renomeadas."}, t.renameCategory)
+	addTool(s, &mcp.Tool{Name: "set_category_budget", Annotations: idempotent,
+		Description: "Diz se uma categoria de gasto conta no orçamento (in_budget). Fora do orçamento, os gastos dela não entram no orçamento nem na previsão de gastos (como Reforma, que já vem fora). Todas vêm contando por padrão. Só quando o usuário pedir."}, t.setCategoryBudget)
 	addTool(s, &mcp.Tool{Name: "set_cards_module", Annotations: idempotent,
 		Description: "Liga ou desliga o módulo de cartões (só quando o usuário pedir). Ligado: compras no crédito caem na fatura do cartão e saem do caixa no vencimento. Desligado: saem na data da compra; o que já está em faturas fica como está, e as tools de cartão respondem que o módulo está desativado."}, t.setCardsModule)
 	addTool(s, &mcp.Tool{Name: "set_forecast", Annotations: idempotent,
@@ -159,6 +163,8 @@ func (t *tools) register(s *mcp.Server) {
 		Description: "Exclui uma recorrência e suas previsões futuras; lançamentos já confirmados ficam (irreversível)."}, t.deleteRecurrence)
 	addTool(s, &mcp.Tool{Name: "delete_card", Annotations: destructive,
 		Description: "Exclui um cartão sem compras lançadas (com compras, desative-o com save_card active=false)."}, t.deleteCard)
+	addTool(s, &mcp.Tool{Name: "delete_category", Annotations: destructive,
+		Description: "Exclui uma categoria (id de list_categories). Se ela estiver em uso (lançamentos, recorrências ou memórias), informe move_to: tudo vai para essa categoria do mesmo tipo antes de excluir, o que junta as duas; sem move_to, uma categoria em uso não é excluída. Só com o pedido do usuário."}, t.deleteCategory)
 	addTool(s, &mcp.Tool{Name: "delete_debt", Annotations: destructive,
 		Description: "Exclui uma dívida e as recorrências que a pagam; pagamentos já lançados continuam como gastos, sem vínculo (irreversível)."}, t.deleteDebt)
 }
@@ -494,9 +500,22 @@ type kindIn struct {
 }
 
 type categoryOut struct {
-	ID   int64  `json:"id"`
-	Name string `json:"name"`
-	Kind string `json:"kind"`
+	ID           int64  `json:"id"`
+	Name         string `json:"name"`
+	Kind         string `json:"kind"`
+	InBudget     *bool  `json:"in_budget,omitempty" jsonschema:"só em gastos: conta no orçamento e na previsão de gastos"`
+	Transactions int    `json:"transactions" jsonschema:"lançamentos nesta categoria"`
+	Recurrences  int    `json:"recurrences" jsonschema:"recorrências nesta categoria"`
+	Rules        int    `json:"rules" jsonschema:"memórias de estabelecimento que apontam para ela"`
+	System       bool   `json:"system,omitempty" jsonschema:"usada pelo app pelo nome: não pode ser renomeada"`
+}
+
+func categoryOf(c app.CategoryInfo) categoryOut {
+	out := categoryOut{ID: c.ID, Name: c.Name, Kind: string(c.Kind), Transactions: c.Transactions, Recurrences: c.Recurrences, Rules: c.Rules, System: c.System}
+	if c.Kind == finance.Expense {
+		out.InBudget = ptr(c.InBudget)
+	}
+	return out
 }
 
 type categoriesOut struct {
@@ -509,12 +528,12 @@ func (t *tools) listCategories(ctx context.Context, _ *mcp.CallToolRequest, in k
 	if err != nil {
 		return nil, out, err
 	}
-	cats, err := t.svcFor(ctx).Categories(k)
+	cats, err := t.svcFor(ctx).CategoryList(k)
 	if err != nil {
 		return nil, out, toolErr(err)
 	}
 	for _, c := range cats {
-		out.Categories = append(out.Categories, categoryOut{ID: c.ID, Name: c.Name, Kind: string(c.Kind)})
+		out.Categories = append(out.Categories, categoryOf(c))
 	}
 	return nil, out, nil
 }
@@ -1023,7 +1042,83 @@ func (t *tools) addCategory(ctx context.Context, _ *mcp.CallToolRequest, in cate
 	return nil, idOut{ID: id, Message: "categoria pronta"}, nil
 }
 
+type renameCategoryIn struct {
+	ID   int64  `json:"id" jsonschema:"categoria (list_categories)"`
+	Name string `json:"name" jsonschema:"novo nome"`
+}
+
+type categoryResult struct {
+	Category categoryOut `json:"category"`
+	Message  string      `json:"message"`
+}
+
+func (t *tools) categoryResult(ctx context.Context, id int64, msg string) (*mcp.CallToolResult, categoryResult, error) {
+	cats, err := t.svcFor(ctx).CategoryList("")
+	if err != nil {
+		return nil, categoryResult{}, toolErr(err)
+	}
+	for _, c := range cats {
+		if c.ID == id {
+			return nil, categoryResult{Category: categoryOf(c), Message: msg}, nil
+		}
+	}
+	return nil, categoryResult{Message: msg}, nil
+}
+
+func (t *tools) renameCategory(ctx context.Context, _ *mcp.CallToolRequest, in renameCategoryIn) (*mcp.CallToolResult, categoryResult, error) {
+	c, err := t.svcFor(ctx).RenameCategory(in.ID, in.Name)
+	if err != nil {
+		return nil, categoryResult{}, toolErr(err)
+	}
+	return t.categoryResult(ctx, c.ID, "categoria renomeada para "+c.Name)
+}
+
+type categoryBudgetIn struct {
+	ID       int64 `json:"id" jsonschema:"categoria de gasto (list_categories)"`
+	InBudget bool  `json:"in_budget" jsonschema:"true: conta no orçamento; false: fica fora"`
+}
+
+func (t *tools) setCategoryBudget(ctx context.Context, _ *mcp.CallToolRequest, in categoryBudgetIn) (*mcp.CallToolResult, categoryResult, error) {
+	c, err := t.svcFor(ctx).SetCategoryInBudget(in.ID, in.InBudget)
+	if err != nil {
+		return nil, categoryResult{}, toolErr(err)
+	}
+	msg := c.Name + " conta no orçamento"
+	if !c.InBudget {
+		msg = c.Name + " fica fora do orçamento e da previsão de gastos"
+	}
+	return t.categoryResult(ctx, c.ID, msg)
+}
+
 // ---------- destructive ----------
+
+type deleteCategoryIn struct {
+	ID     int64  `json:"id" jsonschema:"categoria a excluir (list_categories)"`
+	MoveTo string `json:"move_to,omitempty" jsonschema:"nome da categoria do mesmo tipo que recebe os lançamentos, recorrências e memórias; obrigatório se a categoria estiver em uso"`
+}
+
+type deleteCategoryOut struct {
+	Deleted      string `json:"deleted"`
+	MovedTo      string `json:"moved_to,omitempty"`
+	Transactions int    `json:"transactions_moved"`
+	Recurrences  int    `json:"recurrences_moved"`
+	Rules        int    `json:"rules_moved"`
+	Message      string `json:"message"`
+}
+
+func (t *tools) deleteCategory(ctx context.Context, _ *mcp.CallToolRequest, in deleteCategoryIn) (*mcp.CallToolResult, deleteCategoryOut, error) {
+	res, err := t.svcFor(ctx).DeleteCategory(in.ID, app.CategoryRef{Name: in.MoveTo})
+	if err != nil {
+		return nil, deleteCategoryOut{}, toolErr(err)
+	}
+	out := deleteCategoryOut{Deleted: res.Deleted.Name, MovedTo: res.Into.Name,
+		Transactions: res.Moved.Transactions, Recurrences: res.Moved.Recurrences, Rules: res.Moved.Rules,
+		Message: "categoria " + res.Deleted.Name + " excluída"}
+	if res.Moved.InUse() {
+		out.Message += "; " + app.UseText(res.Moved) + " foram para " + res.Into.Name
+	}
+	return nil, out, nil
+}
 
 type idIn struct {
 	ID int64 `json:"id"`

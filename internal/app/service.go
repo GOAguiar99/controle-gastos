@@ -151,7 +151,7 @@ func (s *Service) AddCategory(name string, kind finance.Kind) (int64, error) {
 	if c, ok, err := s.findCategory(kind, name); err != nil || ok {
 		return c.ID, err
 	}
-	return s.st.EnsureCategory(name, kind)
+	return s.createCategory(name, kind)
 }
 
 // fold lowercases and strips Portuguese accents so "Saúde" matches "saude".
@@ -206,7 +206,7 @@ func (s *Service) resolveCategory(kind finance.Kind, ref CategoryRef) (db.Catego
 			}
 			return c, invalid("categoria %q não existe para %s; use uma existente (%s) ou peça para criá-la", name, kind, strings.Join(names, ", "))
 		}
-		id, err := s.st.EnsureCategory(name, kind)
+		id, err := s.createCategory(name, kind)
 		if err != nil {
 			return c, err
 		}

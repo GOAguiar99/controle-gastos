@@ -34,6 +34,12 @@
     el.addEventListener('change', function () { el.form.submit(); });
   });
 
+  // A link to a <details id> (e.g. back from saving it) opens it.
+  if (location.hash.length > 1) {
+    var target = document.getElementById(location.hash.slice(1));
+    if (target && target.tagName === 'DETAILS') target.open = true;
+  }
+
   // Confirm destructive actions.
   document.querySelectorAll('form[data-confirm]').forEach(function (f) {
     f.addEventListener('submit', function (e) {

@@ -139,6 +139,15 @@ Budget (`internal/finance/budget.go`, `internal/app/budget.go`): ledger setting 
 cash: `Entry.Variable()` on the purchase date, a parcelled purchase counted whole on parcel 1 (`budgetAmount`); fixed
 quota per whole Monday–Sunday week (`WeekQuota` = target × 12 ÷ 52). The home page always shows the current budget;
 the month selector only moves the "Caixa" block. `get_budget`/`set_budget` on MCP.
+Which expense categories count is per category (`categories.in_budget`, default on; "Reforma" starts off): an entry
+of an excluded category is `Entry.OffBudget`, out of both the budget and the spending forecast. The home page's
+"Como calculamos" (`BudgetBreakdown`) lists the month's purchases by category with a checkbox each;
+`set_category_budget` on MCP.
+
+Categories (`internal/app/categories.go`, Perfil → Categorias): create, rename, and delete; one in use (transactions,
+recurrences, remembered merchants) is only deleted with a destination of the same kind, which merges the two.
+"Fatura cartão" and "Financiamento" are found by name by the app: never renamed, deleted only while unused.
+`list_categories` (with use counts), `rename_category`, `delete_category` (`move_to`) on MCP.
 
 Metrics (`internal/metrics`) are served only on `METRICS_ADDR` (loopback, refused otherwise) and
 scraped by Grafana Alloy (`deploy/monitoring/`). Label only with bounded values: the route pattern
