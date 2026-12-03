@@ -28,16 +28,25 @@
 </section>
 
 <section class="stack">
-  {{if $inv.CashAccounts}}
   <article class="card" id="caixa">
-    <div class="card-head"><h2>Caixa · liquidez diária</h2><a class="link" href="/perfil/preferencias#contas">editar</a></div>
+    {{with $inv.CashYield}}
+    <div class="card-head"><h2>Caixa · liquidez diária</h2><a class="link" href="/perfil/preferencias#contas">editar contas</a></div>
+    <div class="flow-stats">
+      <div><span>Hoje (estimado)</span><strong>{{brl $inv.Cash}}</strong>{{if $inv.CashSnap.Set}}<small>{{brl $inv.CashSnap.Amount}} informado em {{dm $inv.CashSnap.Date}}</small>{{end}}</div>
+      <div><span>Rendimento desde {{if $inv.CashSnap.Set}}{{dm $inv.CashSnap.Date}}{{else}}o último saldo{{end}}</span>{{if gt .Annual 0.0}}<strong class="pos">{{signed $inv.CashAccrued}}</strong><small>já somado no caixa de hoje</small>{{else}}<strong>—</strong>{{end}}</div>
+      <div><span>Rende</span>{{if gt .Annual 0.0}}<strong>{{brl .Monthly}}/mês</strong><small>{{pctNum .PctOfCDI}}% do CDI · CDI {{pct2 .CDI}}% a.a.{{if not (isZeroTime .CDIAsOf)}} em {{dm .CDIAsOf}}{{end}}</small>{{else}}<strong>—</strong>{{end}}</div>
+    </div>
+    {{if .Accounts}}
     <div class="table-scroll"><table class="grid compact">
       <thead><tr><th>Conta</th><th class="num">Rende</th><th class="num">Último saldo</th></tr></thead>
-      <tbody>{{range $inv.CashAccounts}}<tr><td>{{.Name}}</td><td class="num">{{if .CDIPct}}{{rate .CDIPct}}% do CDI{{else}}—{{end}}</td><td class="num">{{brl .Balance}}{{if not (isZeroTime .BalanceDate)}} <small class="muted">em {{dm .BalanceDate}}</small>{{end}}</td></tr>{{end}}</tbody>
+      <tbody>{{range .Accounts}}<tr><td>{{.Name}}</td><td class="num">{{if .CDIPct}}{{rate .CDIPct}}% do CDI{{else}}—{{end}}</td><td class="num">{{brl .Balance}}{{if not (isZeroTime .BalanceDate)}} <small class="muted">em {{dm .BalanceDate}}</small>{{end}}</td></tr>{{end}}</tbody>
     </table></div>
-    <p class="hint">O caixa de hoje é o último saldo informado mais o que entrou e saiu desde então.</p>
+    <p class="hint">O caixa de hoje é o último saldo informado, mais o que entrou e saiu desde então e o rendimento pelo CDI do Banco Central, dia a dia. Ao informar um saldo novo, a conta recomeça dele.</p>
+    {{else}}
+    <p class="hint">Para o caixa render pelo CDI, cadastre onde o dinheiro está e quanto rende em <a class="link" href="/perfil/preferencias#contas">contas do caixa</a>.</p>
+    {{end}}
+    {{end}}
   </article>
-  {{end}}
 
   <article class="card" id="cripto">
     {{with $inv.Crypto}}

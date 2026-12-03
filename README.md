@@ -79,6 +79,9 @@ sem essa chave o módulo não funciona. Depois, "Conectar banco" abre o widget d
   (`/perfil/open-finance/{id}/revisar`, ou `preview_open_finance`) mostra o que a próxima sincronização traria, como
   novo, confirma recorrência, já lançado ou não entra, e permite **desconsiderar** linhas antes (há um atalho para
   marcar pix e transferências da conta até um valor);
+- saldos: cada sincronização guarda o saldo das contas (menos cartão) e dos investimentos (CDB, caixinhas, fundos) da
+  conexão; uma conta do caixa ligada a eles (Perfil → Preferências → Contas do caixa, ou `link_cash_account_open_finance`)
+  passa a valer a soma, com data de hoje, e o caixa é atualizado sozinho (só quando algo mudou);
 - cada transação confirmada vira um lançamento (`source = 'openfinance'`, `external_id = 'pluggy:<id>'`), com a
   categoria da memória/histórico do estabelecimento, senão Outros; conta → débito/pix/boleto/receita, cartão → crédito
   (no único cartão ativo, se houver um);

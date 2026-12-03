@@ -393,15 +393,26 @@ type cashAccountOut struct {
 	CDIPct      float64  `json:"cdi_pct" jsonschema:"% do CDI que rende, bruto"`
 	Balance     moneyOut `json:"balance" jsonschema:"último saldo informado"`
 	BalanceDate string   `json:"balance_date,omitempty"`
+	OFSources   []string `json:"open_finance_sources,omitempty" jsonschema:"ids dos saldos do Open Finance que a conta segue (o saldo se atualiza sozinho a cada sincronização)"`
+}
+
+type ofBalanceOut struct {
+	ID      string   `json:"id"`
+	Kind    string   `json:"kind" jsonschema:"account (conta) ou investment (CDB, caixinha, fundo...)"`
+	Name    string   `json:"name"`
+	Bank    string   `json:"bank"`
+	Subtype string   `json:"subtype,omitempty"`
+	Balance moneyOut `json:"balance"`
 }
 
 type cashAccountsOut struct {
-	Accounts  []cashAccountOut `json:"accounts"`
-	CDI       float64          `json:"cdi_pct_year,omitempty" jsonschema:"CDI atual, % a.a. (Banco Central)"`
-	CDIAsOf   string           `json:"cdi_as_of,omitempty"`
-	PctOfCDI  float64          `json:"cash_pct_of_cdi" jsonschema:"rendimento médio do caixa em % do CDI, ponderado pelos saldos"`
-	YearlyPct float64          `json:"cash_yield_pct_year" jsonschema:"rendimento bruto do caixa, % a.a., usado na projeção"`
-	Monthly   moneyOut         `json:"monthly_yield" jsonschema:"rendimento bruto estimado em 30 dias sobre os últimos saldos"`
+	Accounts   []cashAccountOut `json:"accounts"`
+	CDI        float64          `json:"cdi_pct_year,omitempty" jsonschema:"CDI atual, % a.a. (Banco Central)"`
+	CDIAsOf    string           `json:"cdi_as_of,omitempty"`
+	PctOfCDI   float64          `json:"cash_pct_of_cdi" jsonschema:"rendimento médio do caixa em % do CDI, ponderado pelos saldos"`
+	YearlyPct  float64          `json:"cash_yield_pct_year" jsonschema:"rendimento bruto do caixa, % a.a., usado na projeção"`
+	Monthly    moneyOut         `json:"monthly_yield" jsonschema:"rendimento bruto estimado em 30 dias sobre os últimos saldos"`
+	OFBalances []ofBalanceOut   `json:"open_finance_balances,omitempty" jsonschema:"saldos lidos do Open Finance na última sincronização, que uma conta pode seguir (link_cash_account_open_finance)"`
 }
 
 func (t *tools) listCashAccounts(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, cashAccountsOut, error) {
@@ -411,7 +422,14 @@ func (t *tools) listCashAccounts(ctx context.Context, _ *mcp.CallToolRequest, _ 
 		return nil, out, toolErr(err)
 	}
 	for _, a := range c.Accounts {
-		out.Accounts = append(out.Accounts, cashAccountOut{ID: a.ID, Name: a.Name, CDIPct: a.CDIPct, Balance: money(a.Balance), BalanceDate: iso(a.BalanceDate)})
+		out.Accounts = append(out.Accounts, cashAccountOut{ID: a.ID, Name: a.Name, CDIPct: a.CDIPct, Balance: money(a.Balance), BalanceDate: iso(a.BalanceDate), OFSources: a.OFSources})
+	}
+	bs, err := t.svcFor(ctx).OpenFinanceBalances()
+	if err != nil {
+		return nil, out, toolErr(err)
+	}
+	for _, b := range bs {
+		out.OFBalances = append(out.OFBalances, ofBalanceOut{ID: b.ID, Kind: b.Kind, Name: b.Name, Bank: b.Connector, Subtype: b.Subtype, Balance: money(b.Balance)})
 	}
 	if c.HasCDI {
 		out.CDI, out.CDIAsOf = c.CDI, iso(c.CDIAsOf)
@@ -432,6 +450,21 @@ func (t *tools) saveCashAccount(ctx context.Context, _ *mcp.CallToolRequest, in 
 		return nil, idOut{}, toolErr(err)
 	}
 	return nil, idOut{ID: id, Message: "conta salva"}, nil
+}
+
+type cashSourcesIn struct {
+	ID      int64    `json:"id" jsonschema:"conta do caixa (list_cash_accounts)"`
+	Sources []string `json:"sources" jsonschema:"ids de open_finance_balances cuja soma vira o saldo da conta; vazio = o saldo volta a ser informado à mão"`
+}
+
+func (t *tools) linkCashAccountOpenFinance(ctx context.Context, _ *mcp.CallToolRequest, in cashSourcesIn) (*mcp.CallToolResult, msgOut, error) {
+	if err := t.svcFor(ctx).SetCashAccountSources(in.ID, in.Sources); err != nil {
+		return nil, msgOut{}, toolErr(err)
+	}
+	if len(in.Sources) == 0 {
+		return nil, msgOut{Message: "a conta volta a ser informada à mão"}, nil
+	}
+	return nil, msgOut{Message: "a conta agora segue o saldo do Open Finance"}, nil
 }
 
 func (t *tools) deleteCashAccount(ctx context.Context, _ *mcp.CallToolRequest, in cardRefIn) (*mcp.CallToolResult, msgOut, error) {

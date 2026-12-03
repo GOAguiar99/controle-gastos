@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -22,14 +23,33 @@ type OpenFinanceItem struct {
 	// BankEnabled: bank accounts are imported too; off, only credit cards
 	// (the most reliable data) are.
 	BankEnabled bool
+	// Balances of the connection's accounts and investments at BalancesAt.
+	Balances   []OFBalance
+	BalancesAt time.Time // zero = never read
 }
 
-const ofItemCols = `id, item_id, connector, status, import_from, created_at, synced_at, sync_error, retry_from, bank_enabled`
+// OFBalance is the balance of one bank account or investment of a connection.
+type OFBalance struct {
+	ID      string `json:"id"`   // Pluggy id
+	Kind    string `json:"kind"` // account | investment
+	Name    string `json:"name"`
+	Subtype string `json:"subtype,omitempty"` // CHECKING_ACCOUNT, CDB...
+	Balance int64  `json:"balance_cents"`
+}
+
+const ofItemCols = `id, item_id, connector, status, import_from, created_at, synced_at, sync_error, retry_from, bank_enabled, balances, balances_at`
 
 func scanOFItem(r pgx.Row) (OpenFinanceItem, error) {
 	var it OpenFinanceItem
-	var synced, from, retry *time.Time
-	err := r.Scan(&it.ID, &it.ItemID, &it.Connector, &it.Status, &from, &it.CreatedAt, &synced, &it.SyncError, &retry, &it.BankEnabled)
+	var synced, from, retry, balAt *time.Time
+	var bal []byte
+	err := r.Scan(&it.ID, &it.ItemID, &it.Connector, &it.Status, &from, &it.CreatedAt, &synced, &it.SyncError, &retry, &it.BankEnabled, &bal, &balAt)
+	if err == nil {
+		err = json.Unmarshal(bal, &it.Balances)
+	}
+	if balAt != nil {
+		it.BalancesAt = *balAt
+	}
 	if retry != nil {
 		it.RetryFrom = *retry
 	}
@@ -106,6 +126,18 @@ func (s *Store) MarkOpenFinanceSync(id int64, status, syncErr string, at, retryF
 	}
 	return s.exec(`UPDATE open_finance_items SET status = $2, sync_error = '', synced_at = $3, retry_from = $4 WHERE id = $1`,
 		id, status, at, nullDate(retryFrom))
+}
+
+// SaveOpenFinanceBalances records the balances read from item id.
+func (s *Store) SaveOpenFinanceBalances(id int64, b []OFBalance, at time.Time) error {
+	if b == nil {
+		b = []OFBalance{}
+	}
+	raw, err := json.Marshal(b)
+	if err != nil {
+		return err
+	}
+	return s.exec(`UPDATE open_finance_items SET balances = $2, balances_at = $3 WHERE id = $1`, id, raw, at)
 }
 
 // OpenFinanceSeen returns which of ids were already handled by a sync.

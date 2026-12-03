@@ -49,6 +49,9 @@ type Investments struct {
 	Today        time.Time
 	Cash         int64 // caixa estimado hoje (liquidez diária)
 	CashAccounts []db.CashAccount
+	CashYield    CashSetup        // CDI, % do CDI and monthly yield of the cash
+	CashSnap     finance.Snapshot // last informed cash
+	CashAccrued  int64            // estimated yield since CashSnap, inside Cash
 	Crypto       BinanceInfo
 	Assets       []AssetView
 	AssetsTotal  int64
@@ -62,14 +65,12 @@ func (s *Service) Investments() (Investments, error) {
 	if err := s.requireInvestments(); err != nil {
 		return inv, err
 	}
-	flow, err := s.CashProjection(1, "")
+	flow, y, err := s.cashProjection(1, "")
 	if err != nil {
 		return inv, err
 	}
-	inv.Cash = flow.Current
-	if inv.CashAccounts, err = s.st.CashAccounts(); err != nil {
-		return inv, err
-	}
+	inv.Cash, inv.CashYield, inv.CashSnap, inv.CashAccrued = flow.Current, y.Setup, y.Snap, y.Accrued
+	inv.CashAccounts = y.Setup.Accounts
 	if inv.Crypto, err = s.Binance(); err != nil {
 		return inv, err
 	}

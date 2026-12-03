@@ -78,21 +78,27 @@ const cardLag = 2
 // says whether to add the average day-to-day spending: "" uses the saved
 // preference, else ligado / desligado.
 func (s *Service) CashProjection(n int, forecast string) (finance.CashFlow, error) {
+	cf, _, err := s.cashProjection(n, forecast)
+	return cf, err
+}
+
+// cashProjection is CashProjection plus the cash's own yield up to today.
+func (s *Service) cashProjection(n int, forecast string) (finance.CashFlow, cashYield, error) {
 	if n < 1 || n > 60 {
-		return finance.CashFlow{}, invalid("meses deve estar entre 1 e 60")
+		return finance.CashFlow{}, cashYield{}, invalid("meses deve estar entre 1 e 60")
 	}
 	on := s.ForecastOn()
 	if strings.TrimSpace(forecast) != "" {
 		var err error
 		if on, err = ParseForecast(forecast); err != nil {
-			return finance.CashFlow{}, err
+			return finance.CashFlow{}, cashYield{}, err
 		}
 	}
 	today := s.Today()
 	cur := finance.MonthOf(today)
 	snap, err := s.st.LatestSnapshot()
 	if err != nil {
-		return finance.CashFlow{}, err
+		return finance.CashFlow{}, cashYield{}, err
 	}
 	lo := cur.Add(-ForecastWindow) // history the estimate samples
 	if snap.Set {
@@ -100,15 +106,38 @@ func (s *Service) CashProjection(n int, forecast string) (finance.CashFlow, erro
 	}
 	es, _, err := s.st.Entries(lo.Add(-cardLag), cur.Add(n-1))
 	if err != nil {
-		return finance.CashFlow{}, err
+		return finance.CashFlow{}, cashYield{}, err
 	}
 	c, err := s.Cash()
 	if err != nil {
-		return finance.CashFlow{}, err
+		return finance.CashFlow{}, cashYield{}, err
 	}
 	end := cur.Add(n - 1).Last()
 	flow := s.flowEntries(es, snap, c, s.forecastFor(es, on), on, end)
-	return finance.ProjectCash(flow, snap, today, n), nil
+	return finance.ProjectCash(flow, snap, today, n), cashYield{Setup: c, Snap: snap, Accrued: accruedYield(flow, snap, today)}, nil
+}
+
+// cashYield is what the cash earned by its own yield: the setup, the last
+// informed balance and the estimated yield from it up to today.
+type cashYield struct {
+	Setup   CashSetup
+	Snap    finance.Snapshot
+	Accrued int64
+}
+
+// accruedYield sums the estimated yield entries between the snapshot and today.
+func accruedYield(es []finance.Entry, snap finance.Snapshot, today time.Time) int64 {
+	if !snap.Set {
+		return 0
+	}
+	var sum int64
+	for _, e := range es {
+		if e.Category == finance.YieldCategory && e.Projected && e.Kind == finance.Income &&
+			e.Date.After(snap.Date) && !e.Date.After(today) {
+			sum += e.Amount
+		}
+	}
+	return sum
 }
 
 // SetCash records the real cash balance ("caixa hoje") on date (zero = today).

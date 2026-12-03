@@ -21,13 +21,15 @@ type fakeOF struct {
 	items    map[string]OFItem
 	accounts map[string][]OFAccount
 	txs      map[string][]OFTransaction
+	invs     map[string][]OFInvestment
+	invErr   error
 	deleted  []string
 	froms    []time.Time
 	badCreds bool
 }
 
 func newFakeOF() *fakeOF {
-	return &fakeOF{items: map[string]OFItem{}, accounts: map[string][]OFAccount{}, txs: map[string][]OFTransaction{}}
+	return &fakeOF{items: map[string]OFItem{}, accounts: map[string][]OFAccount{}, txs: map[string][]OFTransaction{}, invs: map[string][]OFInvestment{}}
 }
 
 func (f *fakeOF) Verify(context.Context) error {
@@ -51,6 +53,12 @@ func (f *fakeOF) Item(_ context.Context, id string) (OFItem, error) {
 }
 func (f *fakeOF) Accounts(_ context.Context, id string) ([]OFAccount, error) {
 	return f.accounts[id], nil
+}
+func (f *fakeOF) Investments(_ context.Context, id string) ([]OFInvestment, error) {
+	if f.invErr != nil {
+		return nil, f.invErr
+	}
+	return f.invs[id], nil
 }
 func (f *fakeOF) Transactions(_ context.Context, acc string, from time.Time) ([]OFTransaction, error) {
 	f.froms = append(f.froms, from)
@@ -343,6 +351,14 @@ func TestPluggyClient(t *testing.T) {
 			default:
 				w.WriteHeader(http.StatusBadRequest)
 			}
+		case r.URL.Path == "/investments":
+			q := r.URL.Query()
+			if q.Get("itemId") != "it-1" {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			res := []map[string]any{{"id": "i" + q.Get("page"), "name": "CDB", "balance": 1234.56, "type": "FIXED_INCOME", "subtype": "CDB"}}
+			json.NewEncoder(w).Encode(map[string]any{"results": res, "page": q.Get("page"), "totalPages": 2})
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -365,6 +381,10 @@ func TestPluggyClient(t *testing.T) {
 	txs, err := p.Transactions(ctx, "acc", d("2026-11-01"))
 	if err != nil || len(txs) != 2 || txs[1].ID != "2" {
 		t.Fatalf("pages: %+v %v", txs, err)
+	}
+	invs, err := p.Investments(ctx, "it-1")
+	if err != nil || len(invs) != 2 || invs[1].ID != "i2" || invs[0].Balance != 1234.56 || invs[0].Subtype != "CDB" {
+		t.Fatalf("investments: %+v %v", invs, err)
 	}
 	if auths != 1 {
 		t.Fatalf("api key reused: %d auths", auths)

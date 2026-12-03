@@ -68,8 +68,22 @@
             <input name="cdi_pct" value="{{pctNum .CDIPct}}" inputmode="decimal" size="5" aria-label="% do CDI de {{.Name}}">
             <button class="btn small">Salvar</button>
           </form></td>
-          <td class="num">{{brl .Balance}}{{if not (isZeroTime .BalanceDate)}} <small class="muted">{{dm .BalanceDate}}</small>{{end}}</td>
+          <td class="num">{{brl .Balance}}{{if not (isZeroTime .BalanceDate)}} <small class="muted">{{dm .BalanceDate}}</small>{{end}}{{if .OFSources}}<br><small class="muted">pelo Open Finance</small>{{end}}</td>
           <td><form method="post" action="/config/contas/{{.ID}}/excluir" data-confirm="Excluir a conta {{.Name}}?"><button class="btn ghost small danger" aria-label="Excluir {{.Name}}">✕</button></form></td></tr>
+        {{if $.OFBalances}}{{$acc := .}}
+        <tr class="sub-row"><td colspan="4">
+          <details class="more-details"{{if .OFSources}} open{{end}}>
+            <summary>{{if .OFSources}}Saldo pelo Open Finance{{else}}Atualizar {{.Name}} pelo Open Finance{{end}}</summary>
+            <form method="post" action="/config/contas/{{.ID}}/open-finance" class="form">
+              {{range $.OFBalances}}
+              <label class="check"><input type="checkbox" name="source" value="{{.ID}}" {{if inList .ID $acc.OFSources}}checked{{end}}> {{.Name}} <small class="muted">{{.Connector}}{{if .Subtype}} · {{.Subtype}}{{end}} · {{brl .Balance}}</small></label>
+              {{end}}
+              <p class="hint">A conta passa a valer a soma do que estiver marcado, atualizada a cada sincronização (a cada 3 horas). Nada marcado: o saldo volta a ser informado à mão.</p>
+              <button class="btn small">Salvar</button>
+            </form>
+          </details>
+        </td></tr>
+        {{end}}
         {{end}}
         </tbody>
       </table>
