@@ -36,8 +36,8 @@ func TestOpenFinanceIOFRefund(t *testing.T) {
 	}
 	f.txs["acc-card"] = []OFTransaction{
 		ofTx("r1", "2026-08-10", "CREDIT", -3.86, "Estorno de IOF de compra internacional"),
-		ofTx("r3", "2026-11-12", "CREDIT", -3.98, "Estorno - IOF de compra internacional"),
-		ofTx("r9", "2026-11-13", "CREDIT", -7.77, "Estorno de IOF"), // no IOF of that value
+		ofTx("r3", "2026-11-08", "CREDIT", -3.98, "IOF de volta de Anthropic* Claude Sub"), // a day before its IOF
+		ofTx("r9", "2026-11-13", "CREDIT", -7.77, "Estorno de IOF"),                        // no IOF of that value
 		ofTx("pay", "2026-11-09", "CREDIT", -1200, "Pagamento recebido"),
 	}
 	p, err := s.PreviewOpenFinance(it.ID)
@@ -67,6 +67,10 @@ func TestOpenFinanceIOFRefund(t *testing.T) {
 	// applied once: another IOF of the same value later is not taken by the
 	// same refund; the unmatched refund applies when its IOF shows up
 	add("2026-11-10", 398, "IOF de compra internacional")
+	if _, err := s.AddTx(TxIn{Kind: finance.Expense, Date: d("2026-11-30"), Amount: 386, Category: CategoryRef{Name: "Impostos/Taxas"},
+		Description: "IOF de compra internacional", Payment: finance.Credit}); err != nil { // too long after any refund
+		t.Fatal(err)
+	}
 	lateIOF := add("2026-11-11", 777, "IOF compra exterior")
 	all, err := s.SyncOpenFinance()
 	if err != nil || all.Items[0].IOFRefunded != 1 {

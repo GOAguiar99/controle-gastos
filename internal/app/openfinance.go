@@ -1205,9 +1205,14 @@ func isIOF(desc string) bool {
 	return false
 }
 
+// ofIOFRefundAfter is how far after its refund the IOF may be dated: the
+// card gives it back at once ("IOF de volta de …"), and the IOF itself is
+// often dated a day later (its posting, or the statement's date).
+const ofIOFRefundAfter = 7 * 24 * time.Hour
+
 // ofRefundedIOF finds the IOF a refund gives back: an IOF on the card with
-// the same value (±1 centavo), on or before the refund and at most
-// ofIOFRefundDays earlier; the latest one wins.
+// the same value (±1 centavo), at most ofIOFRefundDays before the refund or
+// ofIOFRefundAfter after it; the closest one wins.
 func ofRefundedIOF(existing []finance.Entry, refund TxIn, used map[int64]bool) (finance.Entry, bool) {
 	var best finance.Entry
 	found := false
@@ -1215,12 +1220,20 @@ func ofRefundedIOF(existing []finance.Entry, refund TxIn, used map[int64]bool) (
 		if e.ID == 0 || e.Projected || used[e.ID] || e.Kind != finance.Expense || e.Payment != finance.Credit || !isIOF(e.Description) {
 			continue
 		}
-		if abs64(e.Amount-refund.Amount) > 1 || e.Date.After(refund.Date) || refund.Date.Sub(e.Date) > ofIOFRefundDays*24*time.Hour {
+		gap := refund.Date.Sub(e.Date) // > 0: the IOF came before
+		if abs64(e.Amount-refund.Amount) > 1 || gap > ofIOFRefundDays*24*time.Hour || gap < -ofIOFRefundAfter {
 			continue
 		}
-		if !found || e.Date.After(best.Date) {
+		if !found || absDur(gap) < absDur(refund.Date.Sub(best.Date)) {
 			best, found = e, true
 		}
 	}
 	return best, found
+}
+
+func absDur(d time.Duration) time.Duration {
+	if d < 0 {
+		return -d
+	}
+	return d
 }
