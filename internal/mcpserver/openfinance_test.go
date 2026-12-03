@@ -20,7 +20,10 @@ func (fakeOF) Item(_ context.Context, id string) (app.OFItem, error) {
 	return it, nil
 }
 func (fakeOF) Accounts(context.Context, string) ([]app.OFAccount, error) {
-	return []app.OFAccount{{ID: "acc", Type: "BANK"}}, nil
+	return []app.OFAccount{{ID: "acc", Type: "BANK", Name: "Conta Inter", Balance: 250}}, nil
+}
+func (fakeOF) Investments(context.Context, string) ([]app.OFInvestment, error) {
+	return []app.OFInvestment{{ID: "inv", Name: "CDB Inter", Type: "FIXED_INCOME", Subtype: "CDB", Balance: 10000}}, nil
 }
 func (fakeOF) Transactions(context.Context, string, time.Time) ([]app.OFTransaction, error) {
 	return []app.OFTransaction{
@@ -67,6 +70,23 @@ func TestOpenFinanceTools(t *testing.T) {
 	if !list.Enabled || len(list.Items) != 1 || list.Items[0].SyncedAt == "" || list.Items[0].ImportFrom != "2026-11-01" || !list.Items[0].BankAccount {
 		t.Fatalf("list: %+v", list)
 	}
+
+	// a cash account follows the balances read by the sync
+	var acc idOut
+	call(t, cs, "save_cash_account", map[string]any{"name": "Inter", "cdi_pct": 100}, &acc, false)
+	var cash cashAccountsOut
+	call(t, cs, "list_cash_accounts", nil, &cash, false)
+	if len(cash.OFBalances) != 2 || cash.OFBalances[1].ID != "inv" || cash.OFBalances[1].Kind != "investment" || cash.OFBalances[1].Balance.Cents != 1_000_000 || cash.OFBalances[1].Bank != "Inter" {
+		t.Fatalf("balances: %+v", cash.OFBalances)
+	}
+	var m msgOut
+	call(t, cs, "link_cash_account_open_finance", map[string]any{"id": acc.ID, "sources": []string{"acc", "inv"}}, &m, false)
+	cash = cashAccountsOut{}
+	call(t, cs, "list_cash_accounts", nil, &cash, false)
+	if a := cash.Accounts[0]; a.Balance.Cents != 1_025_000 || len(a.OFSources) != 2 || a.BalanceDate != "2026-11-16" {
+		t.Fatalf("linked: %+v", a)
+	}
+	call(t, cs, "link_cash_account_open_finance", map[string]any{"id": acc.ID, "sources": []string{"nope"}}, nil, true)
 }
 
 func TestBudgetTools(t *testing.T) {

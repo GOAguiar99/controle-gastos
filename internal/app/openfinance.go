@@ -340,11 +340,16 @@ type OFItemSync struct {
 	Duplicates int // already in the app, entered by hand or from a statement
 	Discarded  int // left out by the user (ImportOpenFinance exclude)
 	Error      string
+	// BalanceError: the balances (cash accounts) could not be read; the
+	// transactions were still imported.
+	BalanceError string
 }
 
 type OFSync struct {
 	Items    []OFItemSync
 	Imported int
+	// CashUpdated: cash accounts linked to Open Finance got new balances.
+	CashUpdated bool
 }
 
 // PreviewOpenFinance fetches a connection's transactions and tells, without
@@ -397,6 +402,9 @@ func (s *Service) ImportOpenFinance(id int64, exclude []string) (OFItemSync, err
 		skip[e] = true
 	}
 	r := s.syncItem(it, skip)
+	if _, err := s.applyOFBalances(); err != nil && r.Error == "" {
+		r.Error = ErrMessage(err)
+	}
 	if r.Error != "" {
 		return r, invalid("%s", r.Error)
 	}
@@ -418,6 +426,9 @@ func (s *Service) SyncOpenFinance() (OFSync, error) {
 		out.Items = append(out.Items, r)
 		out.Imported += r.Imported
 	}
+	if out.CashUpdated, err = s.applyOFBalances(); err != nil {
+		return out, err
+	}
 	return out, nil
 }
 
@@ -433,6 +444,9 @@ func (s *Service) syncItem(it db.OpenFinanceItem, exclude map[string]bool) OFIte
 		}
 		r.Status = cmpOr(status, r.Status)
 		err = s.saveRows(rows, &r)
+		if berr := s.readOFBalances(it); berr != nil {
+			r.BalanceError = berr.Error()
+		}
 		for _, row := range rows {
 			if row.keepTrying && (retry.IsZero() || row.Date.Before(retry)) {
 				retry = row.Date

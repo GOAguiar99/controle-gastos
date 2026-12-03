@@ -30,6 +30,8 @@ type OpenFinance interface {
 	ConnectToken(ctx context.Context, clientUserID, itemID string) (string, error)
 	Item(ctx context.Context, itemID string) (OFItem, error)
 	Accounts(ctx context.Context, itemID string) ([]OFAccount, error)
+	// Investments lists the item's investments (CDB, caixinhas, funds...).
+	Investments(ctx context.Context, itemID string) ([]OFInvestment, error)
 	Transactions(ctx context.Context, accountID string, from time.Time) ([]OFTransaction, error)
 	DeleteItem(ctx context.Context, itemID string) error
 }
@@ -44,11 +46,24 @@ type OFItem struct {
 }
 
 type OFAccount struct {
-	ID       string `json:"id"`
-	Type     string `json:"type"` // BANK | CREDIT
-	Name     string `json:"name"`
-	Currency string `json:"currencyCode"`
-	Owner    string `json:"owner"` // account holder's name
+	ID       string  `json:"id"`
+	Type     string  `json:"type"` // BANK | CREDIT
+	Name     string  `json:"name"`
+	Currency string  `json:"currencyCode"`
+	Owner    string  `json:"owner"`   // account holder's name
+	Subtype  string  `json:"subtype"` // CHECKING_ACCOUNT | SAVINGS_ACCOUNT | CREDIT_CARD
+	Number   string  `json:"number"`
+	Balance  float64 `json:"balance"`
+}
+
+type OFInvestment struct {
+	ID       string  `json:"id"`
+	Name     string  `json:"name"`
+	Type     string  `json:"type"`    // FIXED_INCOME, MUTUAL_FUND, EQUITY...
+	Subtype  string  `json:"subtype"` // CDB, LCI...
+	Status   string  `json:"status"`  // ACTIVE | PENDING | TOTAL_WITHDRAWAL
+	Currency string  `json:"currencyCode"`
+	Balance  float64 `json:"balance"` // gross value today
 }
 
 type OFTransaction struct {
@@ -254,6 +269,26 @@ func (p *Pluggy) Accounts(ctx context.Context, itemID string) ([]OFAccount, erro
 	}
 	err := p.call(ctx, http.MethodGet, "/accounts?itemId="+url.QueryEscape(itemID), nil, &out)
 	return out.Results, err
+}
+
+// Investments lists the item's investments, page by page.
+func (p *Pluggy) Investments(ctx context.Context, itemID string) ([]OFInvestment, error) {
+	var all []OFInvestment
+	for page := 1; page <= 20; page++ {
+		var out struct {
+			Results    []OFInvestment `json:"results"`
+			TotalPages int            `json:"totalPages"`
+		}
+		path := fmt.Sprintf("/investments?itemId=%s&pageSize=500&page=%d", url.QueryEscape(itemID), page)
+		if err := p.call(ctx, http.MethodGet, path, nil, &out); err != nil {
+			return all, err
+		}
+		all = append(all, out.Results...)
+		if page >= out.TotalPages {
+			break
+		}
+	}
+	return all, nil
 }
 
 // maxTxPages bounds a runaway cursor (500 transactions per page).

@@ -28,7 +28,10 @@ func (f *fakeOF) Item(_ context.Context, id string) (app.OFItem, error) {
 	return it, nil
 }
 func (f *fakeOF) Accounts(context.Context, string) ([]app.OFAccount, error) {
-	return []app.OFAccount{{ID: "acc", Type: "BANK"}}, nil
+	return []app.OFAccount{{ID: "acc", Type: "BANK", Name: "Conta Itaú", Balance: 1500}}, nil
+}
+func (f *fakeOF) Investments(context.Context, string) ([]app.OFInvestment, error) {
+	return []app.OFInvestment{{ID: "inv-cdb", Name: "CDB Itaú", Type: "FIXED_INCOME", Subtype: "CDB", Balance: 20000.5}}, nil
 }
 func (f *fakeOF) Transactions(context.Context, string, time.Time) ([]app.OFTransaction, error) {
 	return []app.OFTransaction{{ID: "9", Date: "2026-11-12T12:00:00Z", Type: "DEBIT", Amount: -12.5, Description: "Café", Status: "POSTED"}}, nil
@@ -124,6 +127,23 @@ func TestOpenFinanceWeb(t *testing.T) {
 	res, _ = client.PostForm(ts.URL+"/config/open-finance/sincronizar", nil)
 	if !strings.Contains(res.Header.Get("Location"), url.QueryEscape("nenhum lançamento novo")) {
 		t.Fatalf("resync: %s", res.Header.Get("Location"))
+	}
+	// a cash account follows the balances the sync read
+	if res, _ = client.PostForm(ts.URL+"/config/contas", url.Values{"name": {"Itaú"}, "cdi_pct": {"100"}}); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("cash account: %d", res.StatusCode)
+	}
+	if p := string(mustGet(t, client, ts.URL+"/perfil/preferencias")); !strings.Contains(p, "Atualizar Itaú pelo Open Finance") || !strings.Contains(p, `value="inv-cdb"`) || !strings.Contains(p, "CDB Itaú") {
+		t.Fatal("Open Finance balances not offered in Contas do caixa")
+	}
+	res, _ = client.PostForm(ts.URL+"/config/contas/1/open-finance", url.Values{"source": {"acc", "inv-cdb"}})
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("link: %d", res.StatusCode)
+	}
+	if p := string(mustGet(t, client, ts.URL+"/perfil/preferencias")); !strings.Contains(p, "21.500,50") || !strings.Contains(p, "pelo Open Finance") || !strings.Contains(p, `value="inv-cdb" checked`) {
+		t.Fatal("linked balance not shown")
+	}
+	if res, _ = client.PostForm(ts.URL+"/config/contas/1/open-finance", url.Values{"source": {"nope"}}); res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("unknown source: %d", res.StatusCode)
 	}
 	if res, _ = client.PostForm(ts.URL+"/config/open-finance", url.Values{"item_id": {"x"}}); res.StatusCode != http.StatusBadRequest {
 		t.Fatalf("bad item: %d", res.StatusCode)

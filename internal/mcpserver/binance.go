@@ -99,15 +99,27 @@ type assetOut struct {
 	AmountBRL       string  `json:"amount_brl"`
 }
 
+type cashYieldOut struct {
+	InformedCents int64   `json:"informed_cents" jsonschema:"último caixa informado (set_cash)"`
+	InformedDate  string  `json:"informed_date,omitempty"`
+	AccruedCents  int64   `json:"accrued_cents" jsonschema:"rendimento estimado pelo CDI desde informed_date até hoje; já está dentro de cash_cents"`
+	AccruedBRL    string  `json:"accrued_brl"`
+	PctOfCDI      float64 `json:"pct_of_cdi" jsonschema:"% do CDI do caixa (média das contas pelo saldo)"`
+	CDIPctYear    float64 `json:"cdi_pct_year"`
+	MonthlyCents  int64   `json:"monthly_cents" jsonschema:"rendimento bruto estimado em 30 dias"`
+	MonthlyBRL    string  `json:"monthly_brl"`
+}
+
 type investmentsOut struct {
-	Today       string     `json:"today"`
-	CashCents   int64      `json:"cash_cents" jsonschema:"caixa estimado hoje (liquidez diária), o mesmo de get_overview"`
-	CashBRL     string     `json:"cash_brl"`
-	Crypto      cryptoOut  `json:"crypto"`
-	AssetsCents int64      `json:"assets_cents"`
-	Assets      []assetOut `json:"assets"`
-	TotalCents  int64      `json:"total_cents" jsonschema:"patrimônio = caixa + cripto + bens"`
-	TotalBRL    string     `json:"total_brl"`
+	Today       string       `json:"today"`
+	CashCents   int64        `json:"cash_cents" jsonschema:"caixa estimado hoje (liquidez diária), o mesmo de get_overview"`
+	CashBRL     string       `json:"cash_brl"`
+	CashYield   cashYieldOut `json:"cash_yield" jsonschema:"rendimento do caixa pelo CDI (contas do caixa)"`
+	Crypto      cryptoOut    `json:"crypto"`
+	AssetsCents int64        `json:"assets_cents"`
+	Assets      []assetOut   `json:"assets"`
+	TotalCents  int64        `json:"total_cents" jsonschema:"patrimônio = caixa + cripto + bens"`
+	TotalBRL    string       `json:"total_brl"`
 }
 
 func (t *tools) getInvestments(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, investmentsOut, error) {
@@ -117,6 +129,12 @@ func (t *tools) getInvestments(ctx context.Context, _ *mcp.CallToolRequest, _ st
 	}
 	out := investmentsOut{Today: iso(inv.Today), CashCents: inv.Cash, CashBRL: finance.BRL(inv.Cash), Crypto: cryptoResult(inv.Crypto),
 		AssetsCents: inv.AssetsTotal, Assets: []assetOut{}, TotalCents: inv.Total, TotalBRL: finance.BRL(inv.Total)}
+	y := inv.CashYield
+	out.CashYield = cashYieldOut{InformedCents: inv.CashSnap.Amount, AccruedCents: inv.CashAccrued, AccruedBRL: finance.BRL(inv.CashAccrued),
+		PctOfCDI: math.Round(y.PctOfCDI*100) / 100, CDIPctYear: y.CDI, MonthlyCents: y.Monthly, MonthlyBRL: finance.BRL(y.Monthly)}
+	if inv.CashSnap.Set {
+		out.CashYield.InformedDate = iso(inv.CashSnap.Date)
+	}
 	for _, a := range inv.Assets {
 		out.Assets = append(out.Assets, assetOut{ID: a.ID, Name: a.Name, ValueCents: a.Value, ValueDate: iso(a.ValueDate),
 			AppreciationPct: a.AppreciationPct, AmountCents: a.Estimated, AmountBRL: finance.BRL(a.Estimated)})

@@ -8,7 +8,7 @@ import (
 // TrustVersion is the version of the "Seus dados e segurança" page
 // (/seguranca). Bump it whenever that page changes in substance: every user
 // sees it again, before the dashboard, and confirms it.
-const TrustVersion = 2
+const TrustVersion = 3
 
 // Inactive accounts are erased: approved accounts with no use of the app (web
 // or MCP link) for InactivityMonths are deleted like a self-service account

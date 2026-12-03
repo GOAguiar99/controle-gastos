@@ -16,10 +16,13 @@ type CashAccount struct {
 	CDIPct      float64
 	Balance     int64
 	BalanceDate time.Time // zero = never informed
+	// OFSources are the Open Finance accounts/investments (Pluggy ids) whose
+	// balances sum up to this account's; empty = informed by hand.
+	OFSources []string
 }
 
 func (s *Store) CashAccounts() ([]CashAccount, error) {
-	rows, err := s.query(`SELECT id, name, cdi_pct, balance_cents, balance_date FROM cash_accounts ORDER BY balance_cents DESC, lower(name)`)
+	rows, err := s.query(`SELECT id, name, cdi_pct, balance_cents, balance_date, of_sources FROM cash_accounts ORDER BY balance_cents DESC, lower(name)`)
 	if err != nil {
 		return nil, err
 	}
@@ -28,7 +31,7 @@ func (s *Store) CashAccounts() ([]CashAccount, error) {
 	for rows.Next() {
 		var a CashAccount
 		var d *time.Time
-		if err := rows.Scan(&a.ID, &a.Name, &a.CDIPct, &a.Balance, &d); err != nil {
+		if err := rows.Scan(&a.ID, &a.Name, &a.CDIPct, &a.Balance, &d, &a.OFSources); err != nil {
 			return nil, err
 		}
 		if d != nil {
@@ -45,6 +48,14 @@ func (s *Store) SaveCashAccount(a CashAccount) (int64, error) {
 		return s.insert(`INSERT INTO cash_accounts (name, cdi_pct) VALUES ($1, $2)`, a.Name, a.CDIPct)
 	}
 	return a.ID, s.exec(`UPDATE cash_accounts SET name = $1, cdi_pct = $2 WHERE id = $3`, a.Name, a.CDIPct, a.ID)
+}
+
+// SetCashAccountSources links an account to Open Finance balances.
+func (s *Store) SetCashAccountSources(id int64, sources []string) error {
+	if sources == nil {
+		sources = []string{}
+	}
+	return s.exec(`UPDATE cash_accounts SET of_sources = $2 WHERE id = $1`, id, sources)
 }
 
 func (s *Store) DeleteCashAccount(id int64) error {

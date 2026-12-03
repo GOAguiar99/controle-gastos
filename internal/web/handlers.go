@@ -454,6 +454,29 @@ func (s *Server) saveCashAccount(w http.ResponseWriter, r *http.Request) {
 	profileDone(w, r, tabPrefs, "Conta "+strings.TrimSpace(in.Name)+" salva")
 }
 
+// cashAccountSources links a cash account to Open Finance balances.
+func (s *Server) cashAccountSources(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		badRequest(w, "formulário inválido")
+		return
+	}
+	srcs := r.PostForm["source"]
+	if err := svcOf(r).SetCashAccountSources(id, srcs); err != nil {
+		s.fail(w, err)
+		return
+	}
+	msg := "A conta volta a ser informada à mão"
+	if len(srcs) > 0 {
+		msg = "A conta agora segue o saldo do Open Finance"
+	}
+	profileDone(w, r, tabPrefs, msg)
+}
+
 func (s *Server) deleteCashAccount(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r)
 	if err != nil {
@@ -1118,6 +1141,9 @@ func (s *Server) profileData(r *http.Request, tab string) (page, error) {
 			return nil, err
 		}
 		data["Cash"] = cash
+		if data["OFBalances"], err = svcOf(r).OpenFinanceBalances(); err != nil {
+			return nil, err
+		}
 		data["DisplayCode"] = svcOf(r).DisplayCurrency().Code
 	case tabAgents:
 		tokens, err := s.app.MCPTokens(r.Context(), actorOf(r))

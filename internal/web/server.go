@@ -14,6 +14,7 @@ import (
 	"log"
 	"math"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -194,6 +195,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /config/contas", s.saveCashAccount)
 	mux.HandleFunc("POST /config/contas/{id}", s.saveCashAccount)
 	mux.HandleFunc("POST /config/contas/{id}/excluir", s.deleteCashAccount)
+	mux.HandleFunc("POST /config/contas/{id}/open-finance", s.cashAccountSources)
 	mux.HandleFunc("POST /config/categorias", s.addCategory)
 	mux.HandleFunc("GET /export/lancamentos.csv", s.exportCSV)
 	mux.HandleFunc("GET /export/dados.json", s.exportJSON)
@@ -487,6 +489,7 @@ var funcs = template.FuncMap{
 		return float64(a) / float64(b)
 	},
 	"dm":      func(t time.Time) string { return t.Format("02/01") },
+	"inList":  func(v string, list []string) bool { return slices.Contains(list, v) },
 	"dmy":     func(t time.Time) string { return t.Format("02/01/2006") },
 	"iso":     func(t time.Time) string { return t.Format("2006-01-02") },
 	"weekday": func(t time.Time) string { return weekdays[t.Weekday()] },

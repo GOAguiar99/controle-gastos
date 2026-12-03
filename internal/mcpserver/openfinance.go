@@ -57,20 +57,22 @@ func (t *tools) listOpenFinance(ctx context.Context, _ *mcp.CallToolRequest, _ s
 }
 
 type ofSyncItemOut struct {
-	ID         int64  `json:"id"`
-	Bank       string `json:"bank"`
-	Status     string `json:"status"`
-	Imported   int    `json:"imported"`
-	Recurrence int    `json:"recurrence" jsonschema:"dos importados, quantos confirmaram uma ocorrência prevista de recorrência"`
-	Discarded  int    `json:"discarded,omitempty" jsonschema:"desconsiderados pelo usuário"`
-	Skipped    int    `json:"skipped" jsonschema:"ignorados de propósito: pagamento da fatura pela conta, transferências entre contas próprias, estornos e pagamentos do cartão"`
-	Duplicates int    `json:"duplicates" jsonschema:"já estavam no app (lançados à mão ou por fatura)"`
-	Error      string `json:"error,omitempty"`
+	ID           int64  `json:"id"`
+	Bank         string `json:"bank"`
+	Status       string `json:"status"`
+	Imported     int    `json:"imported"`
+	Recurrence   int    `json:"recurrence" jsonschema:"dos importados, quantos confirmaram uma ocorrência prevista de recorrência"`
+	Discarded    int    `json:"discarded,omitempty" jsonschema:"desconsiderados pelo usuário"`
+	Skipped      int    `json:"skipped" jsonschema:"ignorados de propósito: pagamento da fatura pela conta, transferências entre contas próprias, estornos e pagamentos do cartão"`
+	Duplicates   int    `json:"duplicates" jsonschema:"já estavam no app (lançados à mão ou por fatura)"`
+	Error        string `json:"error,omitempty"`
+	BalanceError string `json:"balance_error,omitempty" jsonschema:"os saldos das contas e investimentos não foram lidos (as transações entraram)"`
 }
 
 type ofSyncOut struct {
-	Imported int             `json:"imported"`
-	Items    []ofSyncItemOut `json:"items"`
+	Imported    int             `json:"imported"`
+	Items       []ofSyncItemOut `json:"items"`
+	CashUpdated bool            `json:"cash_updated" jsonschema:"contas do caixa ligadas ao Open Finance receberam saldo novo"`
 }
 
 func (t *tools) syncOpenFinance(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, ofSyncOut, error) {
@@ -79,7 +81,7 @@ func (t *tools) syncOpenFinance(ctx context.Context, _ *mcp.CallToolRequest, _ s
 	if err != nil {
 		return nil, out, toolErr(err)
 	}
-	out.Imported = res.Imported
+	out.Imported, out.CashUpdated = res.Imported, res.CashUpdated
 	for _, it := range res.Items {
 		out.Items = append(out.Items, syncItemOut(it))
 	}
@@ -88,7 +90,7 @@ func (t *tools) syncOpenFinance(ctx context.Context, _ *mcp.CallToolRequest, _ s
 
 func syncItemOut(it app.OFItemSync) ofSyncItemOut {
 	return ofSyncItemOut{ID: it.ID, Bank: it.Connector, Status: it.Status, Imported: it.Imported, Recurrence: it.Recurrence,
-		Discarded: it.Discarded, Skipped: it.Skipped, Duplicates: it.Duplicates, Error: it.Error}
+		Discarded: it.Discarded, Skipped: it.Skipped, Duplicates: it.Duplicates, Error: it.Error, BalanceError: it.BalanceError}
 }
 
 type ofIDIn struct {
