@@ -1,0 +1,2 @@
+# Fake Binance API key in the tests (internal/app/binance_test.go), not a secret.
+56ad2e49868cab7bd9cf47a7e93665a3005119d8:internal/app/binance_test.go:generic-api-key:30
