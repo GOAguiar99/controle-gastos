@@ -108,6 +108,20 @@ libera `cdn.pluggy.ai`/`connect.pluggy.ai` no CSP. Não há webhook (nenhuma URL
 Uso pessoal: o conector Meu Pluggy funciona na conta gratuita/de desenvolvimento da Pluggy. Para outras pessoas
 conectarem os próprios bancos, a Pluggy normalmente exige o plano de produção.
 
+## Binance (só leitura)
+
+Cada carteira pode cadastrar uma chave de API da Binance em Perfil → Binance para ver os saldos de cripto em reais.
+A chave precisa ser **só de leitura**: ao salvar e a cada atualização o app lê `/sapi/v1/account/apiRestrictions` e
+recusa a chave se qualquer permissão além de leitura estiver ligada (negociar, sacar, transferir, margem, futuros, ou
+qualquer flag `enable*`/`permits*` nova). Se a chave ganhar uma permissão depois, a atualização falha e a foto dos
+saldos é apagada.
+
+Entram Spot, Financiamento (funding) e Simple Earn (flexível e bloqueado); os tokens `LD…` do Spot, que são recibos do
+Earn, não contam duas vezes. Os valores em reais vêm dos próprios pares da Binance (`XBRL`, ou via USDT/USDC/BTC). Os
+saldos ficam guardados como uma foto (`binance_accounts`) e se atualizam no botão "Atualizar" ou com `refresh_binance`
+no MCP; `get_crypto_balances` lê a foto. É só patrimônio: não entra no caixa, nas receitas, nos gastos nem na projeção.
+O secret é cifrado com `APP_DATA_KEY`, como o da Pluggy, e cadastrar a chave é só pela web.
+
 ## Rodar localmente
 
 Requer Go 1.26+ e PostgreSQL 15+ (um container serve).
@@ -143,7 +157,7 @@ Variáveis de ambiente:
 | `DATABASE_URL` | — | conexão PostgreSQL (papel comum, sem superuser/BYPASSRLS) |
 | `ADDR` | `:8080` | endereço HTTP |
 | `APP_TZ` | `America/Sao_Paulo` | fuso usado para "hoje" |
-| `APP_DATA_KEY` | — | chave (64 hex: `openssl rand -hex 32`) que cifra no banco as credenciais Pluggy de cada carteira; sem ela, o Open Finance fica indisponível. Trocar a chave invalida as credenciais salvas |
+| `APP_DATA_KEY` | — | chave (64 hex: `openssl rand -hex 32`) que cifra no banco as credenciais Pluggy e a chave da Binance de cada carteira; sem ela, o Open Finance e a Binance ficam indisponíveis. Trocar a chave invalida as credenciais salvas |
 | `METRICS_ADDR` | — | endereço das métricas Prometheus (`/metrics`), só loopback, ex.: `127.0.0.1:9091`; vazio = desligado |
 | `APP_INSECURE_NO_AUTH` | — | `1` liga o login de desenvolvimento (recusado fora de localhost) |
 

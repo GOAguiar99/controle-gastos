@@ -81,6 +81,9 @@ func TestToolsRoundTrip(t *testing.T) {
 	if a := byName["list_transactions"].Annotations; a == nil || !a.ReadOnlyHint {
 		t.Fatal("list_transactions must be read-only")
 	}
+	if a := byName["get_crypto_balances"].Annotations; a == nil || !a.ReadOnlyHint {
+		t.Fatal("get_crypto_balances must be read-only")
+	}
 
 	// unknown category is a tool error Claude can read, nothing is saved
 	msg := call(t, cs, "add_transactions", map[string]any{"items": []any{

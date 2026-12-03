@@ -175,6 +175,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /perfil/open-finance/{id}/revisar", s.reviewOpenFinance)
 	mux.HandleFunc("POST /config/open-finance/{id}/importar", s.importOpenFinance)
 	mux.HandleFunc("POST /config/open-finance/{id}/conta", s.setOpenFinanceBank)
+	mux.HandleFunc("GET /perfil/binance", s.profilePage(tabBinance))
+	mux.HandleFunc("POST /config/binance", s.saveBinanceKey)
+	mux.HandleFunc("POST /config/binance/atualizar", s.refreshBinance)
+	mux.HandleFunc("POST /config/binance/remover", s.deleteBinanceKey)
 	// the old Config page lives in the profile now
 	mux.Handle("GET /config", http.RedirectHandler("/perfil", http.StatusMovedPermanently))
 	mux.HandleFunc("POST /config/orcamento", s.saveBudget)
@@ -494,6 +498,8 @@ var funcs = template.FuncMap{
 	"pct2":       func(f float64) string { return strings.Replace(strconv.FormatFloat(f, 'f', 2, 64), ".", ",", 1) },
 	"isZeroTime": func(t time.Time) bool { return t.IsZero() },
 	"ago":        ago,
+	"cryptoQty":  cryptoQty,
+	"walletName": walletName,
 	"intervals":  func() []option { return intervalOptions },
 	"newDebt":    func() db.Debt { return db.Debt{} },
 	"newCard":    func() finance.CreditCard { return finance.CreditCard{} },

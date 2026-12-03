@@ -7,6 +7,7 @@
   {{if .MCPEnabled}}<a href="/perfil/agentes" {{if eq .Tab "agentes"}}class="on" aria-current="page"{{end}}>Agentes de IA</a>{{end}}
   <a href="/perfil/compartilhar" {{if eq .Tab "compartilhar"}}class="on" aria-current="page"{{end}}>Compartilhar</a>
   {{if .OFAllowed}}<a href="/perfil/open-finance" {{if eq .Tab "open-finance"}}class="on" aria-current="page"{{end}}>Open Finance</a>{{end}}
+  <a href="/perfil/binance" {{if eq .Tab "binance"}}class="on" aria-current="page"{{end}}>Binance</a>
 </nav>
 
 {{if eq .Tab "conta"}}
@@ -361,6 +362,65 @@
       <li>Conta fixa ou receita já lançada no mês (luz, gás, condomínio, salário…) não se repete, mesmo com valor diferente.</li>
       <li>O que já está no app não se repete. Para tirar algo, apague o lançamento: ele não volta.</li>
       <li>Categoria errada? Troque: o app passa a usar a sua escolha para o estabelecimento.</li>
+    </ul>
+  </details>
+</div>
+{{end}}
+{{if eq .Tab "binance"}}
+<div class="of-page narrow-col">
+  <article class="card of-account" id="binance-key">
+    {{if .BN.Configured}}
+    <div class="of-row">
+      <div><strong>Chave da Binance</strong> <span class="pill ok">só leitura · …{{.BN.KeyHint}}</span><br><span class="muted">Secret guardado cifrado.</span></div>
+      <details class="of-more"><summary class="btn small ghost">Trocar</summary>
+        <form method="post" action="/config/binance" class="form" autocomplete="off">
+          <label>API Key<input name="api_key" required maxlength="128" spellcheck="false"></label>
+          <label>Secret Key<input name="secret_key" type="password" required maxlength="128" autocomplete="new-password"></label>
+          <button class="btn">Salvar</button>
+        </form>
+        <form method="post" action="/config/binance/remover" data-confirm="Remover a chave da Binance deste app? Os saldos guardados também saem."><button class="btn small ghost">Remover chave</button></form>
+      </details>
+    </div>
+    {{else if .BNEnabled}}
+    <h2>Conecte sua Binance (só leitura)</h2>
+    <ol class="steps">
+      <li>Na Binance, vá em <b>Perfil → Gerenciamento de API</b> e crie uma chave (tipo gerada pelo sistema).</li>
+      <li>Deixe marcado <b>só</b> “Enable Reading”. Negociar, sacar, transferir, margem e futuros precisam ficar desligados: o app recusa a chave se não estiverem.</li>
+      <li>Copie a API Key e a Secret Key (a secret só aparece na hora).</li>
+    </ol>
+    <form method="post" action="/config/binance" class="form" autocomplete="off">
+      <label>API Key<input name="api_key" required maxlength="128" spellcheck="false"></label>
+      <label>Secret Key<input name="secret_key" type="password" required maxlength="128" autocomplete="new-password"></label>
+      <button class="btn primary">Salvar</button>
+    </form>
+    {{else}}
+    <h2>Binance</h2>
+    <p class="muted">O servidor ainda não tem a chave para guardar credenciais (APP_DATA_KEY): avise o administrador.</p>
+    {{end}}
+  </article>
+
+  {{if .BN.Configured}}
+  <article class="card" id="binance-saldos">
+    <div class="card-head"><h2>Saldos</h2><form method="post" action="/config/binance/atualizar"><button class="btn small">Atualizar</button></form></div>
+    <p class="muted">{{if isZeroTime .BN.SyncedAt}}Ainda não atualizou.{{else}}Atualizado {{ago .BN.SyncedAt $.Now}}.{{end}}</p>
+    {{if .BN.SyncError}}<p class="of-alert"><span>{{.BN.SyncError}}</span></p>{{end}}
+    {{if .BN.Holdings}}
+    <div class="table-scroll"><table class="grid compact">
+      <thead><tr><th>Ativo</th><th>Carteira</th><th class="num">Quantidade</th><th class="num">Valor</th></tr></thead>
+      <tbody>{{range .BN.Holdings}}<tr><td><strong>{{.Asset}}</strong></td><td>{{walletName .Wallet}}</td><td class="num">{{cryptoQty .Amount}}</td><td class="num">{{if .PriceBRL}}{{brl .ValueCents}}{{else}}<span class="muted">sem cotação</span>{{end}}</td></tr>{{end}}</tbody>
+      <tfoot><tr><td colspan="3"><strong>Total</strong></td><td class="num"><strong>{{brl .BN.TotalCents}}</strong></td></tr></tfoot>
+    </table></div>
+    {{else if not (isZeroTime .BN.SyncedAt)}}<p class="muted">Nenhum saldo na conta.</p>{{end}}
+  </article>
+  {{end}}
+
+  <details class="card more-details">
+    <summary>Como funciona</summary>
+    <ul class="of-how">
+      <li>Só leitura: o app confere na Binance as permissões da chave ao salvar e a cada atualização, e recusa qualquer chave que possa negociar, sacar ou transferir.</li>
+      <li>Entram Spot, Financiamento e Simple Earn (flexível e bloqueado). Futuros, margem e outras carteiras não aparecem.</li>
+      <li>Os valores em reais usam os preços da própria Binance (par em BRL, ou via USDT/BTC). É uma foto: não entra no caixa, nas receitas nem nos gastos.</li>
+      <li>Dica: na Binance, restrinja a chave ao IP do servidor para mais segurança.</li>
     </ul>
   </details>
 </div>

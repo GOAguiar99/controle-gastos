@@ -109,6 +109,14 @@ imports, are marked seen and never come back. An item is accepted only if its
 and every handled id goes to `open_finance_seen`. `serve` syncs every 12 h through `open_finance_ledgers` (ledger
 ids only, no RLS). Tests use a fake `app.OpenFinance`; `pluggyURL` points the real client at a test server.
 
+Binance (`internal/app/binance.go`, client in `binance_client.go`) is read-only crypto balances, per wallet, no admin
+gate: the wallet saves one API key (`binance_accounts`, secret sealed with `APP_DATA_KEY`), refused unless Binance's
+`apiRestrictions` shows nothing but reading (`checkReadOnly`, rechecked on every refresh; a key that gains a write
+permission loses its snapshot). Balances (spot, funding, Simple Earn) are valued in BRL with Binance's own pairs and
+stored as a snapshot; they never enter cash, income, spending or the projection. Saving the key is web-only (Perfil →
+Binance); `get_crypto_balances`/`refresh_binance` on MCP. Tests use a fake `app.Binance` (`App.BinanceFactory`);
+`binanceURL` points the real client at a test server.
+
 The MCP endpoint is `/mcp/{token}`: each link belongs to one user and ledger and can be revoked from
 the profile. That route skips the session and cross-origin middleware; the secret token is its only auth.
 

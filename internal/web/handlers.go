@@ -1042,7 +1042,8 @@ func (s *Server) deleteDebt(w http.ResponseWriter, r *http.Request) {
 
 // ---------- profile (Config) ----------
 
-// Profile tabs: Conta, Preferências, Agentes de IA, Compartilhar.
+// Profile tabs: Conta, Preferências, Agentes de IA, Compartilhar (plus Open
+// Finance and Binance, in their own files).
 const (
 	tabAccount = "conta"
 	tabPrefs   = "preferencias"
@@ -1137,6 +1138,13 @@ func (s *Server) profileData(r *http.Request, tab string) (page, error) {
 		if s.cfg.DevLogin {
 			data["OFSandbox"] = "200,600"
 		}
+	case tabBinance:
+		info, err := svcOf(r).Binance()
+		if err != nil {
+			return nil, err
+		}
+		data["BN"] = info
+		data["BNEnabled"] = svcOf(r).BinanceEnabled()
 	case tabShare:
 		sh, err := s.app.Sharing(r.Context(), actorOf(r))
 		if err != nil {
