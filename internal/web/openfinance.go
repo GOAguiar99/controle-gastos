@@ -100,7 +100,7 @@ func importSummary(res app.OFItemSync) string {
 	if res.Discarded > 0 {
 		msg += fmt.Sprintf("; %d desconsiderado(s)", res.Discarded)
 	}
-	return msg
+	return msg + iofSummary(res.IOFRefunded)
 }
 
 // reviewOpenFinance shows what importing a connection would do, before
@@ -151,12 +151,28 @@ func (s *Server) syncOpenFinance(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	msg := "Sincronizado" + syncSummary(res.Imported)
+	iof := 0
+	for _, it := range res.Items {
+		iof += it.IOFRefunded
+	}
+	msg += iofSummary(iof)
 	for _, it := range res.Items {
 		if it.Error != "" {
 			msg += ". " + it.Connector + ": " + it.Error
 		}
 	}
 	profileDone(w, r, tabBanks, msg)
+}
+
+// iofSummary tells how many IOFs came out because the card refunded them.
+func iofSummary(n int) string {
+	switch n {
+	case 0:
+		return ""
+	case 1:
+		return "; 1 IOF estornado saiu do cartão"
+	}
+	return fmt.Sprintf("; %d IOFs estornados saíram do cartão", n)
 }
 
 func syncSummary(n int) string {
