@@ -110,7 +110,7 @@ conectarem os próprios bancos, a Pluggy normalmente exige o plano de produção
 
 ## Binance (só leitura)
 
-Cada carteira pode cadastrar uma chave de API da Binance em Perfil → Binance para ver os saldos de cripto em reais.
+Com o módulo de investimentos ligado, cada carteira pode cadastrar uma chave de API da Binance em Perfil → Binance para ver os saldos de cripto em reais.
 A chave precisa ser **só de leitura**: ao salvar e a cada atualização o app lê `/sapi/v1/account/apiRestrictions` e
 recusa a chave se qualquer permissão além de leitura estiver ligada (negociar, sacar, transferir, margem, futuros, ou
 qualquer flag `enable*`/`permits*` nova). Se a chave ganhar uma permissão depois, a atualização falha e a foto dos
@@ -128,7 +128,9 @@ no máximo a cada hora. Cripto vinda de outra corretora ou carteira não tem cus
 
 ## Investimentos
 
-`/investimentos` mostra o patrimônio: o caixa de liquidez diária (o "Caixa hoje" da home, que leva para lá), a cripto
+É um módulo que vem **desligado** (Perfil → Preferências → "Usar o módulo de investimentos", ou `set_investments_module`
+no MCP), para o app continuar simples para quem só quer o caixa. Desligado, somem o menu Investimentos, a aba Perfil →
+Binance e o link do "Caixa hoje"; o que já foi cadastrado fica guardado. Ligado, `/investimentos` mostra o patrimônio: o caixa de liquidez diária (o "Caixa hoje" da home, que leva para lá), a cripto
 com investido e ganho em R$ e %, e outros bens informados à mão (apartamento, carro...) com valor numa data e
 valorização anual, estimados dia a dia até hoje. Só o caixa entra no fluxo e na projeção. No MCP: `get_investments`,
 `save_asset`, `delete_asset` e `set_crypto_adjustment`.

@@ -155,3 +155,17 @@ func (t *tools) deleteAsset(ctx context.Context, _ *mcp.CallToolRequest, in idIn
 	}
 	return nil, msgOut{Message: a.Name + " excluído"}, nil
 }
+
+type investmentsModuleIn struct {
+	Enabled bool `json:"enabled" jsonschema:"true liga, false desliga"`
+}
+
+func (t *tools) setInvestmentsModule(ctx context.Context, _ *mcp.CallToolRequest, in investmentsModuleIn) (*mcp.CallToolResult, msgOut, error) {
+	if err := t.svcFor(ctx).SetInvestmentsEnabled(in.Enabled); err != nil {
+		return nil, msgOut{}, toolErr(err)
+	}
+	if in.Enabled {
+		return nil, msgOut{Message: "módulo de investimentos ligado"}, nil
+	}
+	return nil, msgOut{Message: "módulo de investimentos desligado (o que foi cadastrado fica guardado)"}, nil
+}

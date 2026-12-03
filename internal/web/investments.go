@@ -21,6 +21,10 @@ func investDone(w http.ResponseWriter, r *http.Request, msg string) {
 }
 
 func (s *Server) investmentsPage(w http.ResponseWriter, r *http.Request) {
+	if !svcOf(r).InvestmentsEnabled() {
+		http.NotFound(w, r)
+		return
+	}
 	inv, err := svcOf(r).Investments()
 	if err != nil {
 		s.fail(w, err)
@@ -115,4 +119,18 @@ func (s *Server) refreshCrypto(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	investDone(w, r, "Cripto atualizada")
+}
+
+// saveInvestmentsModule turns the Investimentos module on or off (Preferências).
+func (s *Server) saveInvestmentsModule(w http.ResponseWriter, r *http.Request) {
+	on := r.FormValue("enabled") == "on"
+	if err := svcOf(r).SetInvestmentsEnabled(on); err != nil {
+		s.fail(w, err)
+		return
+	}
+	msg := "Módulo de investimentos desativado"
+	if on {
+		msg = "Módulo de investimentos ativado: veja em Investimentos"
+	}
+	profileDone(w, r, tabPrefs, msg)
 }

@@ -25,6 +25,14 @@ func (f *fakeBinance) Prices(context.Context) (map[string]float64, error) {
 
 func TestBinanceTools(t *testing.T) {
 	cs, svc := connect(t)
+	if msg := call(t, cs, "get_crypto_balances", nil, nil, true); !strings.Contains(msg, "desativado") {
+		t.Fatalf("module off: %s", msg)
+	}
+	var m msgOut
+	call(t, cs, "set_investments_module", map[string]any{"enabled": true}, &m, false)
+	if !svc.InvestmentsEnabled() || !strings.Contains(m.Message, "ligado") {
+		t.Fatalf("turn on: %+v", m)
+	}
 	var out cryptoOut
 	call(t, cs, "get_crypto_balances", nil, &out, false)
 	if out.Configured || len(out.Holdings) != 0 {
@@ -68,6 +76,10 @@ func TestBinanceTools(t *testing.T) {
 
 func TestInvestmentTools(t *testing.T) {
 	cs, svc := connect(t)
+	if msg := call(t, cs, "get_investments", nil, nil, true); !strings.Contains(msg, "set_investments_module") {
+		t.Fatalf("module off: %s", msg)
+	}
+	svc.SetInvestmentsEnabled(true)
 	var inv investmentsOut
 	call(t, cs, "get_investments", nil, &inv, false)
 	if inv.TotalCents != 0 || len(inv.Assets) != 0 || inv.Crypto.Configured {

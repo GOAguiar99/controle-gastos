@@ -29,6 +29,16 @@ func TestBinanceWeb(t *testing.T) {
 	ts, client, env := newTestServer(t)
 	env.mustLogin(t, client, anaUser)
 
+	// the module comes off: no tab, no page
+	if p := string(mustGet(t, client, ts.URL+"/perfil")); strings.Contains(p, "/perfil/binance") {
+		t.Fatal("Binance tab with the module off")
+	}
+	if res, _ := client.Get(ts.URL + "/perfil/binance"); res.StatusCode != http.StatusNotFound {
+		t.Fatalf("Binance page off: %d", res.StatusCode)
+	}
+	if res, _ := client.PostForm(ts.URL+"/config/investimentos", url.Values{"enabled": {"on"}}); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("turn on: %d", res.StatusCode)
+	}
 	// no APP_DATA_KEY: the tab explains, no form
 	if p := string(mustGet(t, client, ts.URL+"/perfil/binance")); !strings.Contains(p, "APP_DATA_KEY") || strings.Contains(p, `name="secret_key"`) {
 		t.Fatal("form shown without a data key")
@@ -98,7 +108,20 @@ func TestInvestmentsWeb(t *testing.T) {
 	ts, client, env := newTestServer(t)
 	env.mustLogin(t, client, anaUser)
 
-	// "Caixa hoje" on the home page leads to Investimentos
+	// off by default: the simple app, no menu, no link, no page
+	if p := string(mustGet(t, client, ts.URL+"/")); strings.Contains(p, `href="/investimentos"`) || strings.Contains(p, "Patrimônio") {
+		t.Fatal("Investimentos shown with the module off")
+	}
+	if res, _ := client.Get(ts.URL + "/investimentos"); res.StatusCode != http.StatusNotFound {
+		t.Fatalf("page off: %d", res.StatusCode)
+	}
+	if p := string(mustGet(t, client, ts.URL+"/perfil/preferencias")); !strings.Contains(p, "Usar o módulo de investimentos") {
+		t.Fatal("no toggle in Preferências")
+	}
+	if res, _ := client.PostForm(ts.URL+"/config/investimentos", url.Values{"enabled": {"on"}}); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("turn on: %d", res.StatusCode)
+	}
+	// on: "Caixa hoje" on the home page leads to Investimentos
 	if p := string(mustGet(t, client, ts.URL+"/")); !strings.Contains(p, `href="/investimentos"`) {
 		t.Fatal("home doesn't link to Investimentos")
 	}
@@ -127,5 +150,12 @@ func TestInvestmentsWeb(t *testing.T) {
 	}
 	if p := string(mustGet(t, client, ts.URL+"/investimentos")); !strings.Contains(p, "Nenhum bem cadastrado") {
 		t.Fatal("asset still listed")
+	}
+	// off again (unchecked box): back to the simple home
+	if res, _ := client.PostForm(ts.URL+"/config/investimentos", url.Values{}); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("turn off: %d", res.StatusCode)
+	}
+	if p := string(mustGet(t, client, ts.URL+"/")); strings.Contains(p, `href="/investimentos"`) {
+		t.Fatal("link after turning off")
 	}
 }

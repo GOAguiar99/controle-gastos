@@ -70,3 +70,13 @@ func walletName(w string) string {
 	}
 	return w
 }
+
+// binancePage is the Perfil → Binance tab, which exists only with the
+// Investimentos module on.
+func (s *Server) binancePage(w http.ResponseWriter, r *http.Request) {
+	if !svcOf(r).InvestmentsEnabled() {
+		http.NotFound(w, r)
+		return
+	}
+	s.profilePage(tabBinance)(w, r)
+}

@@ -93,6 +93,8 @@ func (t *tools) register(s *mcp.Server) {
 		Description: "Liga ou desliga a importação da conta corrente (pix, débito, boletos, receitas) de uma conexão do Open Finance. Por padrão só o cartão entra, que é o dado mais confiável. Ligar traz o histórico da conta na próxima sincronização. Só quando o usuário pedir."}, t.setOpenFinanceBank)
 	addTool(s, &mcp.Tool{Name: "refresh_binance", Annotations: idempotent,
 		Description: "Lê agora os saldos da Binance e guarda a foto (mesma saída de get_crypto_balances). Antes, confere na Binance que a chave continua só de leitura; se ela puder negociar, sacar ou transferir, recusa e apaga os saldos guardados. Cadastrar ou trocar a chave é só no app (Perfil → Binance)."}, t.refreshBinance)
+	addTool(s, &mcp.Tool{Name: "set_investments_module", Annotations: idempotent,
+		Description: "Liga ou desliga o módulo de investimentos (só quando o usuário pedir; vem desligado). Ligado: patrimônio com caixa, cripto da Binance e outros bens (get_investments, save_asset, Binance). Desligado: só o caixa, e essas tools respondem que o módulo está desativado; o que já foi cadastrado fica guardado."}, t.setInvestmentsModule)
 	addTool(s, &mcp.Tool{Name: "set_crypto_adjustment", Annotations: idempotent,
 		Description: "Define o ajuste manual do valor investido em cripto, somado ao que a Binance mostra de depósitos e saques em reais: positivo para cripto que veio de outra corretora ou carteira (pelo que o usuário pagou), negativo para cripto que saiu da Binance. Substitui o ajuste anterior; 0 remove. Só com o valor que o usuário informar."}, t.setCryptoAdjustment)
 	addTool(s, &mcp.Tool{Name: "save_asset", Annotations: idempotent,

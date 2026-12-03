@@ -54,6 +54,9 @@ func binanceService(t *testing.T, f *fakeBinance) *Service {
 		t.Fatal(err)
 	}
 	svc.SetBinanceAccess(func(k, _ string) Binance { f.key = k; return f }, sealer)
+	if err := svc.SetInvestmentsEnabled(true); err != nil {
+		t.Fatal(err)
+	}
 	return svc
 }
 
@@ -176,6 +179,7 @@ func TestBinanceSaveAndRefresh(t *testing.T) {
 
 func TestBinanceNeedsDataKey(t *testing.T) {
 	svc := New(dbtest.Ledger(t), time.UTC)
+	svc.SetInvestmentsEnabled(true)
 	if svc.BinanceEnabled() {
 		t.Fatal("enabled without sealer")
 	}

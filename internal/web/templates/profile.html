@@ -7,7 +7,7 @@
   {{if .MCPEnabled}}<a href="/perfil/agentes" {{if eq .Tab "agentes"}}class="on" aria-current="page"{{end}}>Agentes de IA</a>{{end}}
   <a href="/perfil/compartilhar" {{if eq .Tab "compartilhar"}}class="on" aria-current="page"{{end}}>Compartilhar</a>
   {{if .OFAllowed}}<a href="/perfil/open-finance" {{if eq .Tab "open-finance"}}class="on" aria-current="page"{{end}}>Open Finance</a>{{end}}
-  <a href="/perfil/binance" {{if eq .Tab "binance"}}class="on" aria-current="page"{{end}}>Binance</a>
+  {{if .InvestOn}}<a href="/perfil/binance" {{if eq .Tab "binance"}}class="on" aria-current="page"{{end}}>Binance</a>{{end}}
 </nav>
 
 {{if eq .Tab "conta"}}
@@ -89,6 +89,15 @@
         <noscript><button class="btn small">Salvar</button></noscript>
       </form>
       <p class="hint">Ligado: cada compra no crédito cai na fatura do cartão e sai do caixa no vencimento, e o menu Cartões aparece. Desligado: gastos no crédito saem do caixa na data da compra, como antes; o que já está em faturas continua como está.</p>
+    </article>
+
+    <article class="card" id="investimentos">
+      <div class="card-head"><h2>Investimentos</h2></div>
+      <form method="post" action="/config/investimentos" class="form">
+        <label class="check"><input type="checkbox" name="enabled" {{if .InvestOn}}checked{{end}} data-autosubmit-check> Usar o módulo de investimentos</label>
+        <noscript><button class="btn small">Salvar</button></noscript>
+      </form>
+      <p class="hint">Ligado: o menu Investimentos aparece, o Caixa hoje da página inicial leva até ele e mostra o patrimônio (caixa + cripto da Binance + bens como apartamento ou carro). Desligado: só o caixa, como antes; o que já foi cadastrado fica guardado.</p>
     </article>
   </div>
   <div class="stack">

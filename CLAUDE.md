@@ -119,7 +119,11 @@ spend a deposit already counted; other currencies by PTAX), at most every `binan
 45000 of the account's limit), plus a manual `adjust_cents`. Saving the key is web-only (Perfil → Binance);
 `get_crypto_balances`/`refresh_binance`/`set_crypto_adjustment` on MCP.
 
-Investimentos (`/investimentos`, `internal/app/investments.go`) is the net worth: "Caixa hoje" (daily liquidity, the
+Investimentos (`/investimentos`, `internal/app/investments.go`) is a module, **off by default** (ledger setting
+`investments_enabled` = "1"; toggle in Preferências, `set_investments_module` on MCP), like the cards module but the
+other way round: off, the app is the simple version (just the cash) and the menu, the Perfil → Binance tab, the home
+link and every investment/Binance operation are gone (`requireInvestments`); `DeleteBinanceKey` still works so a
+stored secret can always be removed, and saved data stays. On, it is the net worth: "Caixa hoje" (daily liquidity, the
 only part in the cash flow), the crypto and other `assets` valued by hand on a date with an annual appreciation
 (`finance.AppreciatedValue`). The home "Caixa hoje" links there and shows the total. `get_investments`/`save_asset`/
 `delete_asset` on MCP. Tests use a fake `app.Binance` (`App.BinanceFactory`);

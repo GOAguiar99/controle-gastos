@@ -21,7 +21,7 @@
       <a href="/gastos" {{if eq .Section "gastos"}}class="on"{{end}}>Gastos{{with .PendingRecs}} <span class="badge" title="{{.}} sugestão(ões) em Recorrentes">{{.}}</span>{{end}}</a>
       <a href="/receitas" {{if eq .Section "receitas"}}class="on"{{end}}>Receitas</a>
       <a href="/dividas" {{if eq .Section "dividas"}}class="on"{{end}}>Dívidas</a>
-      <a href="/investimentos" {{if eq .Section "investimentos"}}class="on"{{end}}>Investimentos</a>
+      {{if .InvestOn}}<a href="/investimentos" {{if eq .Section "investimentos"}}class="on"{{end}}>Investimentos</a>{{end}}
     </nav>
     <button type="button" class="add-btn" popovertarget="quick-add" title="Adicionar gasto ou receita" aria-label="Adicionar gasto ou receita"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
     <button type="button" class="theme-toggle money-toggle" data-money-toggle aria-pressed="false" title="Ocultar valores" aria-label="Ocultar valores"><svg class="eye-open" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/></svg><svg class="eye-off" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 3l18 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
@@ -43,7 +43,7 @@
         <a role="menuitem" href="/perfil/preferencias">Preferências <small>meta de gastos, contas e categorias</small></a>
         <a role="menuitem" href="/perfil/agentes">Agentes de IA <small>conectar assistente</small></a>
         <a role="menuitem" href="/perfil/compartilhar">Compartilhar carteira</a>
-        <a role="menuitem" href="/perfil/binance">Binance <small>saldos de cripto, só leitura</small></a>
+        {{if $.InvestOn}}<a role="menuitem" href="/perfil/binance">Binance <small>saldos de cripto, só leitura</small></a>{{end}}
         <a role="menuitem" href="/como-usar">Como usar</a>
         <a role="menuitem" href="/seguranca">Seus dados e segurança</a>
         {{if $.IsAdmin}}<a role="menuitem" class="menu-row" href="/admin">Admin{{with $.PendingUsers}} <span class="badge">{{.}}</span>{{end}}</a>{{end}}

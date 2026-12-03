@@ -127,6 +127,9 @@ func (s *Service) BinanceEnabled() bool { return s.sealer != nil && s.bnFactory 
 
 // Binance returns the wallet's Binance key info and its last snapshot.
 func (s *Service) Binance() (BinanceInfo, error) {
+	if err := s.requireInvestments(); err != nil {
+		return BinanceInfo{}, err
+	}
 	a, ok, err := s.st.BinanceAccount()
 	if err != nil || !ok {
 		return BinanceInfo{}, err
@@ -140,6 +143,9 @@ var reBinanceKey = regexp.MustCompile(`^[A-Za-z0-9]{16,128}$`)
 // it is read-only, then fetches the balances. The secret is sealed with the
 // server key and never shown again.
 func (s *Service) SaveBinanceKey(apiKey, secret string) (BinanceInfo, error) {
+	if err := s.requireInvestments(); err != nil {
+		return BinanceInfo{}, err
+	}
 	if !s.BinanceEnabled() {
 		return BinanceInfo{}, invalid("o servidor ainda não tem a chave para guardar credenciais (APP_DATA_KEY): avise o administrador")
 	}
@@ -165,7 +171,8 @@ func (s *Service) SaveBinanceKey(apiKey, secret string) (BinanceInfo, error) {
 	return s.RefreshBinance()
 }
 
-// DeleteBinanceKey removes the wallet's Binance key and its snapshot.
+// DeleteBinanceKey removes the wallet's Binance key and its snapshot. It works
+// with the Investimentos module off too: a stored secret can always be removed.
 func (s *Service) DeleteBinanceKey() error {
 	if err := s.st.DeleteBinanceAccount(); err != nil {
 		return err
@@ -178,6 +185,9 @@ func (s *Service) DeleteBinanceKey() error {
 // failure is recorded on the account (the old snapshot stays) and returned;
 // a key that stopped being read-only also loses its snapshot.
 func (s *Service) RefreshBinance() (BinanceInfo, error) {
+	if err := s.requireInvestments(); err != nil {
+		return BinanceInfo{}, err
+	}
 	a, ok, err := s.st.BinanceAccount()
 	if err != nil {
 		return BinanceInfo{}, err
@@ -276,6 +286,9 @@ func (s *Service) investedCents(flows []FiatFlow) (int64, error) {
 // cents: positive for money invested elsewhere (crypto that arrived from
 // another exchange or wallet), negative for crypto moved out of Binance.
 func (s *Service) SetCryptoAdjustment(cents int64) (BinanceInfo, error) {
+	if err := s.requireInvestments(); err != nil {
+		return BinanceInfo{}, err
+	}
 	a, ok, err := s.st.BinanceAccount()
 	if err != nil {
 		return BinanceInfo{}, err

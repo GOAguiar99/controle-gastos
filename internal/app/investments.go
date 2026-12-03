@@ -15,6 +15,30 @@ import (
 // projection; the rest is shown, not spent.
 
 // AssetView is an asset with its estimated value today.
+// investmentsSetting turns the Investimentos module on ("1") or off (anything
+// else: off by default). Off, the app is the simple version: the cash alone,
+// no net worth, no assets and no Binance; data already saved stays.
+const investmentsSetting = "investments_enabled"
+
+// InvestmentsEnabled reports whether the Investimentos module is on.
+func (s *Service) InvestmentsEnabled() bool { return s.st.Setting(investmentsSetting) == "1" }
+
+// SetInvestmentsEnabled turns the Investimentos module on or off.
+func (s *Service) SetInvestmentsEnabled(on bool) error {
+	v := "0"
+	if on {
+		v = "1"
+	}
+	return s.st.SetSetting(investmentsSetting, v)
+}
+
+func (s *Service) requireInvestments() error {
+	if !s.InvestmentsEnabled() {
+		return invalid("o módulo de investimentos está desativado; ative em Perfil → Preferências (ou com set_investments_module)")
+	}
+	return nil
+}
+
 type AssetView struct {
 	db.Asset
 	Estimated int64 // value today by the annual appreciation
@@ -35,6 +59,9 @@ type Investments struct {
 // is the last Binance snapshot (RefreshBinance reads it again).
 func (s *Service) Investments() (Investments, error) {
 	inv := Investments{Today: s.Today()}
+	if err := s.requireInvestments(); err != nil {
+		return inv, err
+	}
 	flow, err := s.CashProjection(1, "")
 	if err != nil {
 		return inv, err
@@ -56,6 +83,9 @@ func (s *Service) Investments() (Investments, error) {
 // NonCashTotal is the crypto snapshot plus the assets today: added to the
 // cash it is the net worth (the home page shows it under "Caixa hoje").
 func (s *Service) NonCashTotal() (int64, error) {
+	if !s.InvestmentsEnabled() {
+		return 0, nil
+	}
 	c, err := s.Binance()
 	if err != nil {
 		return 0, err
@@ -84,6 +114,9 @@ func (s *Service) assetViews() ([]AssetView, int64, error) {
 // (not in the future) and how much it appreciates per year, in percent
 // (negative for what loses value, like a car).
 func (s *Service) SaveAsset(a db.Asset) (int64, error) {
+	if err := s.requireInvestments(); err != nil {
+		return 0, err
+	}
 	a.Name = strings.TrimSpace(a.Name)
 	switch {
 	case a.Name == "" || len(a.Name) > 80:
@@ -116,6 +149,9 @@ func (s *Service) SaveAsset(a db.Asset) (int64, error) {
 }
 
 func (s *Service) DeleteAsset(id int64) (db.Asset, error) {
+	if err := s.requireInvestments(); err != nil {
+		return db.Asset{}, err
+	}
 	a, err := s.st.Asset(id)
 	if errors.Is(err, db.ErrNoRows) {
 		return a, invalid("bem não encontrado")

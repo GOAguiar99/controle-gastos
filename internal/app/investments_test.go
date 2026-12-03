@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"controle-gastos/internal/db"
+	"controle-gastos/internal/db/dbtest"
 )
 
 func TestAssetsAndInvestments(t *testing.T) {
@@ -75,5 +76,59 @@ func TestAssetsAndInvestments(t *testing.T) {
 	}
 	if _, err := s.DeleteAsset(apt); !IsValidation(err) {
 		t.Fatalf("delete twice: %v", err)
+	}
+}
+
+// The module comes off: the app stays simple (just the cash), every
+// investment operation says so, and turning it off keeps what was saved.
+func TestInvestmentsModuleOff(t *testing.T) {
+	f := &fakeBinance{perms: readOnlyPerms(), bals: []CryptoBalance{{"BTC", "spot", 0.01}}, prices: map[string]float64{"BTCBRL": 500000}}
+	s := binanceService(t, f)
+	if _, err := s.SaveAsset(db.Asset{Name: "Casa", Value: 100, ValueDate: s.Today()}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SaveBinanceKey(testBNKey, testBNSecret); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetInvestmentsEnabled(false); err != nil {
+		t.Fatal(err)
+	}
+	if s.InvestmentsEnabled() {
+		t.Fatal("still on")
+	}
+	calls := map[string]func() error{
+		"Investments": func() error { _, err := s.Investments(); return err },
+		"SaveAsset": func() error {
+			_, err := s.SaveAsset(db.Asset{Name: "Carro", Value: 1, ValueDate: s.Today()})
+			return err
+		},
+		"DeleteAsset":         func() error { _, err := s.DeleteAsset(1); return err },
+		"Binance":             func() error { _, err := s.Binance(); return err },
+		"SaveBinanceKey":      func() error { _, err := s.SaveBinanceKey(testBNKey, testBNSecret); return err },
+		"RefreshBinance":      func() error { _, err := s.RefreshBinance(); return err },
+		"SetCryptoAdjustment": func() error { _, err := s.SetCryptoAdjustment(1); return err },
+	}
+	for name, call := range calls {
+		if err := call(); !IsValidation(err) || !strings.Contains(err.Error(), "desativado") {
+			t.Errorf("%s with the module off: %v", name, err)
+		}
+	}
+	if nc, err := s.NonCashTotal(); err != nil || nc != 0 {
+		t.Fatalf("non-cash off: %d %v", nc, err)
+	}
+	// a stored secret can always be removed
+	if err := s.DeleteBinanceKey(); err != nil {
+		t.Fatal(err)
+	}
+	// on again: the asset is still there
+	s.SetInvestmentsEnabled(true)
+	if inv, err := s.Investments(); err != nil || len(inv.Assets) != 1 || inv.Crypto.Configured {
+		t.Fatalf("back on: %+v %v", inv, err)
+	}
+}
+
+func TestInvestmentsModuleDefaultOff(t *testing.T) {
+	if s := New(dbtest.Ledger(t), time.UTC); s.InvestmentsEnabled() {
+		t.Fatal("module on by default")
 	}
 }

@@ -181,7 +181,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /investimentos/bens/{id}/excluir", s.deleteAsset)
 	mux.HandleFunc("POST /investimentos/cripto/ajuste", s.saveCryptoAdjust)
 	mux.HandleFunc("POST /investimentos/cripto/atualizar", s.refreshCrypto)
-	mux.HandleFunc("GET /perfil/binance", s.profilePage(tabBinance))
+	mux.HandleFunc("GET /perfil/binance", s.binancePage)
+	mux.HandleFunc("POST /config/investimentos", s.saveInvestmentsModule)
 	mux.HandleFunc("POST /config/binance", s.saveBinanceKey)
 	mux.HandleFunc("POST /config/binance/remover", s.deleteBinanceKey)
 	// the old Config page lives in the profile now
@@ -268,6 +269,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, dat
 		data["User"] = a.User
 		data["PendingRecs"] = svc.Store().PendingRecurrences()
 		data["CardsOn"] = svc.CardsEnabled()
+		data["InvestOn"] = svc.InvestmentsEnabled()
 		data["Section"] = sectionOf(name, data["IsIncome"] == true)
 		data["Quick"] = s.quickAdd(r, data)
 		data["Shared"] = s.app.IsShared(r.Context(), a)
