@@ -1,6 +1,9 @@
 package finance
 
-import "time"
+import (
+	"sort"
+	"time"
+)
 
 // Budget is the wallet's day-to-day purchases against a monthly target, with
 // a fixed quota for each full Monday–Sunday week.
@@ -118,5 +121,78 @@ func PastBudget(entries []Entry, target int64, m Month) Budget {
 	b := ComputeBudget(in, target, m.Last(), 0)
 	b.Closed = true
 	b.WeekStart, b.WeekEnd, b.WeekSpent, b.WeekRemaining, b.WeekOver, b.WeekDaily = time.Time{}, time.Time{}, 0, 0, false, [7]int64{}
+	return b
+}
+
+// BudgetPart is one category's purchases in the budget's month (by purchase
+// date, parcelled purchases whole on parcel 1) and whether they count.
+type BudgetPart struct {
+	CategoryID int64
+	Category   string
+	Amount     int64
+	Counts     bool // the category counts as day-to-day spending
+}
+
+// BudgetBreakdown shows how a month's budget is computed: the day-to-day
+// purchases by category (the ones that count add up to Budget.Spent) and
+// what always stays out (fixed bills and recurrences, debt payments).
+type BudgetBreakdown struct {
+	Parts []BudgetPart // largest first
+	Fixed int64        // contas fixas e recorrências
+	Debt  int64        // pagamentos de dívida
+}
+
+// Counted is the sum of the parts that count (Budget.Spent).
+func (b BudgetBreakdown) Counted() int64 {
+	var n int64
+	for _, p := range b.Parts {
+		if p.Counts {
+			n += p.Amount
+		}
+	}
+	return n
+}
+
+// Left is the sum of the day-to-day parts kept out by their category.
+func (b BudgetBreakdown) Left() int64 {
+	var n int64
+	for _, p := range b.Parts {
+		if !p.Counts {
+			n += p.Amount
+		}
+	}
+	return n
+}
+
+// ComputeBudgetBreakdown splits month m's expenses up to today (the whole
+// month when today is past it) the way ComputeBudget counts them.
+func ComputeBudgetBreakdown(entries []Entry, m Month, today time.Time) BudgetBreakdown {
+	today = DateOnly(today)
+	var b BudgetBreakdown
+	idx := map[string]int{}
+	for _, e := range entries {
+		if e.Kind != Expense || e.Projected || e.Forecast || MonthOf(e.Date) != m || DateOnly(e.Date).After(today) {
+			continue
+		}
+		switch {
+		case e.Fixed || e.RecurrenceID != 0:
+			b.Fixed += e.Amount
+		case e.DebtID != 0:
+			b.Debt += e.Amount
+		default:
+			v := budgetAmount(e)
+			if v == 0 {
+				continue
+			}
+			i, ok := idx[e.Category]
+			if !ok {
+				i = len(b.Parts)
+				idx[e.Category] = i
+				b.Parts = append(b.Parts, BudgetPart{CategoryID: e.CategoryID, Category: e.Category, Counts: !e.OffBudget})
+			}
+			b.Parts[i].Amount += v
+		}
+	}
+	sort.SliceStable(b.Parts, func(i, j int) bool { return b.Parts[i].Amount > b.Parts[j].Amount })
 	return b
 }

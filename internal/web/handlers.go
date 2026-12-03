@@ -180,6 +180,20 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	var budHow page // how the budget is computed, with the categories that count
+	if budget.Set {
+		bd, err := svcOf(r).BudgetBreakdown(0)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		cats, err := svcOf(r).CategoryList(finance.Expense)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		budHow = page{"Rows": budgetRows(cats, bd), "Counted": bd.Counted(), "Left": bd.Left(), "Fixed": bd.Fixed, "Debt": bd.Debt}
+	}
 	today, cur := o.Today, finance.MonthOf(o.Today)
 	selSum, flow, flowRows := o.Summary, o.Flow, o.FlowRows
 	var pastRows, nextRows []finance.FlowMonth
@@ -265,7 +279,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.render(w, r, "dashboard", page{
-		"Title": "Início", "Month": sel, "Prev": sel.Add(-1), "Next": sel.Add(1), "Current": cur, "Welcome": !hasData, "Budget": budget,
+		"Title": "Início", "Month": sel, "Prev": sel.Add(-1), "Next": sel.Add(1), "Current": cur, "Welcome": !hasData, "Budget": budget, "BudHow": budHow,
 		"Today": today, "Sum": selSum, "HasCards": svcOf(r).CardsEnabled(), "Snap": o.Snapshot, "Flow": flow, "Cash": o.Cash,
 		"FlowRows": rows, "PastTot": pastTot, "NextTot": nextTot,
 		"PastN": len(pastRows), "NextN": len(nextRows),
@@ -1145,6 +1159,10 @@ func (s *Server) profileData(r *http.Request, tab string) (page, error) {
 			return nil, err
 		}
 		data["DisplayCode"] = svcOf(r).DisplayCurrency().Code
+	case tabCategories:
+		if err := s.categoriesData(r, data); err != nil {
+			return nil, err
+		}
 	case tabAgents:
 		tokens, err := s.app.MCPTokens(r.Context(), actorOf(r))
 		if err != nil {
@@ -1215,7 +1233,7 @@ func (s *Server) addCategory(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	profileDone(w, r, tabPrefs, "Categoria adicionada")
+	profileDone(w, r, tabCategories, "Categoria adicionada")
 }
 
 func (s *Server) exportCSV(w http.ResponseWriter, r *http.Request) {

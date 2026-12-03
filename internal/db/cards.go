@@ -276,6 +276,11 @@ func (s *Store) statementRests(cards map[int64]finance.CreditCard, from, to fina
 	if err != nil {
 		return nil, err
 	}
+	// the undetailed part follows its category's budget choice
+	var off bool
+	if err := s.queryRow(`SELECT COALESCE(bool_or(NOT in_budget), false) FROM categories WHERE kind = 'expense' AND name = $1`, finance.RestCategory).Scan(&off); err != nil {
+		return nil, err
+	}
 	var out []finance.Entry
 	for _, st := range sts {
 		if !st.HasTotal {
@@ -290,7 +295,9 @@ func (s *Store) statementRests(cards map[int64]finance.CreditCard, from, to fina
 			}
 		}
 		if st.Rest() > 0 {
-			out = append(out, st.RestEntry())
+			e := st.RestEntry()
+			e.OffBudget = off
+			out = append(out, e)
 		}
 	}
 	return out, nil

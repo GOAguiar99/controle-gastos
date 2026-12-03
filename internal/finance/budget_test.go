@@ -63,7 +63,7 @@ func TestBudgetOnlyDayToDay(t *testing.T) {
 		{Kind: Expense, Date: day("2026-11-03"), Amount: 200000, Fixed: true},
 		{Kind: Expense, Date: day("2026-11-03"), Amount: 50000, RecurrenceID: 1},
 		{Kind: Expense, Date: day("2026-11-03"), Amount: 30000, DebtID: 2},
-		{Kind: Expense, Date: day("2026-11-03"), Amount: 90000, Category: "Reforma"},
+		{Kind: Expense, Date: day("2026-11-03"), Amount: 90000, Category: "Reforma", OffBudget: true},
 		{Kind: Income, Date: day("2026-11-03"), Amount: 900000},
 		{Kind: Expense, Date: day("2026-11-03"), Amount: 5000, Projected: true},
 		{Kind: Expense, Date: day("2026-10-31"), Amount: 7000, Statement: MonthOf(day("2026-11-01"))}, // October purchase on November's fatura
@@ -71,6 +71,31 @@ func TestBudgetOnlyDayToDay(t *testing.T) {
 	}
 	if b := ComputeBudget(es, 700000, day("2026-11-05"), 0); b.Spent != 10000 {
 		t.Fatalf("only day-to-day purchases of the month up to today: %d", b.Spent)
+	}
+}
+
+func TestBudgetBreakdown(t *testing.T) {
+	es := []Entry{
+		{Kind: Expense, Date: day("2026-11-03"), Amount: 10000, Category: "Mercado"},
+		{Kind: Expense, Date: day("2026-11-04"), Amount: 2000, Category: "Mercado"},
+		{Kind: Expense, Date: day("2026-11-03"), Amount: 200000, Fixed: true, Category: "Aluguel"},
+		{Kind: Expense, Date: day("2026-11-03"), Amount: 50000, RecurrenceID: 1},
+		{Kind: Expense, Date: day("2026-11-03"), Amount: 30000, DebtID: 2},
+		{Kind: Expense, Date: day("2026-11-03"), Amount: 90000, Category: "Reforma", OffBudget: true},
+		{Kind: Expense, Date: day("2026-11-03"), Amount: 1000, Category: "Lazer", InstallmentN: 1, InstallmentOf: 3},
+		{Kind: Expense, Date: day("2026-11-20"), Amount: 99999, Category: "Mercado"}, // future
+		{Kind: Expense, Date: day("2026-10-30"), Amount: 99999, Category: "Mercado"}, // last month
+	}
+	today := day("2026-11-05")
+	bd := ComputeBudgetBreakdown(es, MonthOf(today), today)
+	if bd.Fixed != 250000 || bd.Debt != 30000 || bd.Left() != 90000 {
+		t.Fatalf("out: %+v", bd)
+	}
+	if len(bd.Parts) != 3 || bd.Parts[0].Category != "Reforma" || bd.Parts[0].Counts || bd.Parts[1].Amount != 12000 || bd.Parts[2].Amount != 3000 {
+		t.Fatalf("parts: %+v", bd.Parts)
+	}
+	if b := ComputeBudget(es, 700000, today, 0); b.Spent != bd.Counted() {
+		t.Fatalf("counted %d != spent %d", bd.Counted(), b.Spent)
 	}
 }
 

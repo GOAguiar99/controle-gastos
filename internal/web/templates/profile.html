@@ -4,6 +4,7 @@
 <nav class="tabs view-tabs profile-tabs" aria-label="Seções do perfil">
   <a href="/perfil" {{if eq .Tab "conta"}}class="on" aria-current="page"{{end}}>Conta</a>
   <a href="/perfil/preferencias" {{if eq .Tab "preferencias"}}class="on" aria-current="page"{{end}}>Preferências</a>
+  <a href="/perfil/categorias" {{if eq .Tab "categorias"}}class="on" aria-current="page"{{end}}>Categorias</a>
   {{if .MCPEnabled}}<a href="/perfil/agentes" {{if eq .Tab "agentes"}}class="on" aria-current="page"{{end}}>Agentes de IA</a>{{end}}
   <a href="/perfil/compartilhar" {{if eq .Tab "compartilhar"}}class="on" aria-current="page"{{end}}>Compartilhar</a>
   {{if .OFAllowed}}<a href="/perfil/open-finance" {{if eq .Tab "open-finance"}}class="on" aria-current="page"{{end}}>Open Finance</a>{{end}}
@@ -51,7 +52,7 @@
         <label>Meta do mês (R$)<input name="budget" value="{{if .BudgetTarget}}{{money .BudgetTarget}}{{end}}" inputmode="decimal" placeholder="ex.: 8.000,00" data-money></label>
         <button class="btn primary">Salvar</button>
       </form>
-      <p class="hint">Quanto você quer gastar por mês no dia a dia, contando cada compra no dia em que foi feita (no cartão, antes da fatura). Contas fixas, dívidas e Reforma ficam de fora. O Início mostra quanto resta no mês e na semana (meta × 12 ÷ 52). Vazio desliga.</p>
+      <p class="hint">Quanto você quer gastar por mês no dia a dia, contando cada compra no dia em que foi feita (no cartão, antes da fatura). Contas fixas, dívidas e as categorias que você deixar fora do orçamento (Início → Como calculamos, ou Categorias) ficam de fora. O Início mostra quanto resta no mês e na semana (meta × 12 ÷ 52). Vazio desliga.</p>
     </article>
 
     <article class="card" id="contas">
@@ -116,21 +117,10 @@
   </div>
   <div class="stack">
     <article class="card">
-      <div class="card-head"><h2>Categorias</h2></div>
+      <div class="card-head"><h2>Categorias</h2><a class="btn small" href="/perfil/categorias">Gerenciar</a></div>
       <p class="hint">A categoria diz o que foi comprado. A coluna do dashboard (Cartão, Fixos ou Outros) vem de cada lançamento: pago no crédito entra em Cartão, recorrência entra em Fixos.</p>
       <p class="chips">{{range .ExpenseCats}}<span class="chip">{{.Name}}</span>{{end}}</p>
-      <form method="post" action="/config/categorias" class="inline-form add-cat">
-        <input type="hidden" name="kind" value="expense">
-        <label>Nova categoria de gasto<input name="name" required placeholder="ex.: Pets"></label>
-        <button class="btn">Adicionar</button>
-      </form>
-      <h3>Fontes de receita</h3>
-      <p class="chips">{{range .IncomeCats}}<span class="chip">{{.Name}}</span>{{end}}</p>
-      <form method="post" action="/config/categorias" class="inline-form">
-        <input type="hidden" name="kind" value="income">
-        <label>Nova fonte de receita<input name="name" required placeholder="ex.: Aluguel recebido"></label>
-        <button class="btn">Adicionar</button>
-      </form>
+      <p class="hint">Criar, renomear, juntar e excluir categorias, e escolher quais contam no orçamento: em <a href="/perfil/categorias">Categorias</a>.</p>
     </article>
 
     <article class="card" id="memorias">
@@ -211,6 +201,13 @@
     </ol>
     <p>Depois, mande o extrato do banco e peça para <q>adicionar sem repetir</q>. Mais em <a href="/como-usar">Como usar</a>.</p>
   </article>
+</section>
+{{end}}
+
+{{if eq .Tab "categorias"}}
+<section class="stack">
+  {{template "cat-kind" (dict "Title" "Categorias de gasto" "Kind" "expense" "Cats" .ExpenseCats "Placeholder" "ex.: Pets" "Hint" "A categoria diz o que foi comprado. Desmarque Orçamento nas que não são gasto do dia a dia (como uma reforma): elas saem do orçamento e da previsão de gastos.")}}
+  {{template "cat-kind" (dict "Title" "Fontes de receita" "Kind" "income" "Cats" .IncomeCats "Placeholder" "ex.: Aluguel recebido" "Hint" "")}}
 </section>
 {{end}}
 
@@ -443,6 +440,57 @@
   </details>
 </div>
 {{end}}
+{{end}}
+
+{{define "cat-kind"}}
+<article class="card" id="cat-{{.Kind}}">
+  <div class="card-head"><h2>{{.Title}}</h2><span class="muted">{{len .Cats}}</span></div>
+  {{if .Hint}}<p class="hint">{{.Hint}}</p>{{end}}
+  <form method="post" action="/config/categorias" class="inline-form add-cat">
+    <input type="hidden" name="kind" value="{{.Kind}}">
+    <label>Nova categoria<input name="name" required maxlength="60" placeholder="{{.Placeholder}}"></label>
+    <button class="btn">Adicionar</button>
+  </form>
+  {{if gt (len .Cats) 10}}<input type="search" class="rules-filter" placeholder="Filtrar categorias" aria-label="Filtrar categorias" data-filter-rows="#cat-{{.Kind}} tbody tr">{{end}}
+  <table class="grid compact cat-table">
+    <thead><tr><th>Categoria</th><th>Uso</th>{{if eq .Kind "expense"}}<th>Orçamento</th>{{end}}<th></th></tr></thead>
+    <tbody>
+    {{$cats := .Cats}}{{$kind := .Kind}}
+    {{range .Cats}}{{$c := .}}
+    <tr>
+      <td><strong>{{.Name}}</strong>{{if .System}}<span class="tag" title="O app usa esta categoria pelo nome">do app</span>{{end}}</td>
+      <td class="muted">{{if .InUse}}{{useText .CategoryUse}}{{else}}sem uso{{end}}</td>
+      {{if eq $kind "expense"}}<td>
+        <form method="post" action="/config/categorias/{{.ID}}/orcamento">
+          <label class="check"><input type="checkbox" name="in_budget" value="1" {{if .InBudget}}checked{{end}} data-autosubmit-check aria-label="{{.Name}} conta no orçamento"> conta</label>
+          <noscript><button class="btn ghost small">Salvar</button></noscript>
+        </form></td>{{end}}
+      <td><div class="cat-actions">
+        {{if not .System}}<details>
+          <summary class="btn ghost small">Renomear</summary>
+          <form method="post" action="/config/categorias/{{.ID}}/renomear" class="inline-form">
+            <label>Novo nome<input name="name" value="{{.Name}}" required maxlength="60"></label>
+            <button class="btn small primary">Salvar</button>
+          </form>
+        </details>{{end}}
+        {{if or (not .System) (not .InUse)}}<details>
+          <summary class="btn ghost small danger">{{if .InUse}}Mover e excluir{{else}}Excluir{{end}}</summary>
+          <form method="post" action="/config/categorias/{{.ID}}/excluir" class="inline-form" data-confirm="Excluir a categoria {{.Name}}?{{if .InUse}} {{useText .CategoryUse}} vão para a categoria escolhida.{{end}}">
+            {{if .InUse}}<label>Mover {{useText .CategoryUse}} para
+              <select name="into" required>
+                <option value="">Escolha…</option>
+                {{range $cats}}{{if ne .ID $c.ID}}<option value="{{.ID}}">{{.Name}}</option>{{end}}{{end}}
+              </select></label>
+            {{else}}<span class="hint">Nenhum lançamento usa esta categoria.</span>{{end}}
+            <button class="btn small danger">{{if .InUse}}Mover e excluir{{else}}Excluir{{end}}</button>
+          </form>
+        </details>{{end}}
+      </div></td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+</article>
 {{end}}
 
 {{define "scripts"}}
