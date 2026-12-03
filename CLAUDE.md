@@ -113,8 +113,16 @@ Binance (`internal/app/binance.go`, client in `binance_client.go`) is read-only 
 gate: the wallet saves one API key (`binance_accounts`, secret sealed with `APP_DATA_KEY`), refused unless Binance's
 `apiRestrictions` shows nothing but reading (`checkReadOnly`, rechecked on every refresh; a key that gains a write
 permission loses its snapshot). Balances (spot, funding, Simple Earn) are valued in BRL with Binance's own pairs and
-stored as a snapshot; they never enter cash, income, spending or the projection. Saving the key is web-only (Perfil →
-Binance); `get_crypto_balances`/`refresh_binance` on MCP. Tests use a fake `app.Binance` (`App.BinanceFactory`);
+stored as a snapshot; they never enter cash, income, spending or the projection. The cost basis is read from Binance's
+fiat history (`FiatFlows`: BRL deposits + direct card/bank buys − withdrawals; "Cash Balance" buys are skipped, they
+spend a deposit already counted; other currencies by PTAX), at most every `binanceHistoryEvery` (the call weighs
+45000 of the account's limit), plus a manual `adjust_cents`. Saving the key is web-only (Perfil → Binance);
+`get_crypto_balances`/`refresh_binance`/`set_crypto_adjustment` on MCP.
+
+Investimentos (`/investimentos`, `internal/app/investments.go`) is the net worth: "Caixa hoje" (daily liquidity, the
+only part in the cash flow), the crypto and other `assets` valued by hand on a date with an annual appreciation
+(`finance.AppreciatedValue`). The home "Caixa hoje" links there and shows the total. `get_investments`/`save_asset`/
+`delete_asset` on MCP. Tests use a fake `app.Binance` (`App.BinanceFactory`);
 `binanceURL` points the real client at a test server.
 
 The MCP endpoint is `/mcp/{token}`: each link belongs to one user and ledger and can be revoked from

@@ -68,9 +68,10 @@
   </article>
   <article class="kpi cash">
     <span class="kpi-label">Caixa hoje <button type="button" class="link small" data-dialog-open="dlg-caixa">atualizar</button></span>
-    <strong class="kpi-value {{if neg .Flow.Current}}negc{{end}}">{{brl .Flow.Current}}</strong>
+    <a class="kpi-link" href="/investimentos" title="Ver investimentos e patrimônio"><strong class="kpi-value {{if neg .Flow.Current}}negc{{end}}">{{brl .Flow.Current}}</strong></a>
     {{if .Snap.Set}}<span class="kpi-sub">Informado {{brl .Snap.Amount}} em {{dm .Snap.Date}}</span>
     {{else}}<span class="kpi-sub warn-text">Informe o saldo atual</span>{{end}}
+    <span class="kpi-sub"><a class="link" href="/investimentos">{{if .NonCash}}Patrimônio {{brl .Patrimony}} →{{else}}Investimentos →{{end}}</a></span>
   </article>
 </div>
 </section>

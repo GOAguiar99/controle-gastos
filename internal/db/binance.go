@@ -28,16 +28,23 @@ type BinanceAccount struct {
 	TotalCents int64
 	SyncedAt   time.Time // zero = never refreshed
 	SyncError  string
+	// Cost basis: net reais that entered Binance, read from its history.
+	InvestedCents    int64
+	InvestedSyncedAt time.Time // zero = never read
+	InvestedError    string
+	AdjustCents      int64 // manual adjustment to the cost basis
 }
 
 // BinanceAccount returns the ledger's Binance key (ok=false: none).
 func (s *Store) BinanceAccount() (BinanceAccount, bool, error) {
 	var a BinanceAccount
 	var by *int64
-	var synced *time.Time
+	var synced, invSynced *time.Time
 	var holdings []byte
-	err := s.queryRow(`SELECT api_key, secret_enc, created_by, updated_at, holdings, total_cents, synced_at, sync_error FROM binance_accounts`).
-		Scan(&a.APIKey, &a.SecretEnc, &by, &a.UpdatedAt, &holdings, &a.TotalCents, &synced, &a.SyncError)
+	err := s.queryRow(`SELECT api_key, secret_enc, created_by, updated_at, holdings, total_cents, synced_at, sync_error,
+		invested_cents, invested_synced_at, invested_error, adjust_cents FROM binance_accounts`).
+		Scan(&a.APIKey, &a.SecretEnc, &by, &a.UpdatedAt, &holdings, &a.TotalCents, &synced, &a.SyncError,
+			&a.InvestedCents, &invSynced, &a.InvestedError, &a.AdjustCents)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return a, false, nil
 	}
@@ -50,6 +57,9 @@ func (s *Store) BinanceAccount() (BinanceAccount, bool, error) {
 	if synced != nil {
 		a.SyncedAt = *synced
 	}
+	if invSynced != nil {
+		a.InvestedSyncedAt = *invSynced
+	}
 	if err := json.Unmarshal(holdings, &a.Holdings); err != nil {
 		return a, false, err
 	}
@@ -61,7 +71,8 @@ func (s *Store) BinanceAccount() (BinanceAccount, bool, error) {
 func (s *Store) SaveBinanceKey(apiKey string, secretEnc []byte) error {
 	return s.exec(`INSERT INTO binance_accounts (api_key, secret_enc, created_by) VALUES ($1, $2, $3)
 		ON CONFLICT (ledger_id) DO UPDATE SET api_key = EXCLUDED.api_key, secret_enc = EXCLUDED.secret_enc,
-		  created_by = EXCLUDED.created_by, updated_at = now(), holdings = '[]', total_cents = 0, synced_at = NULL, sync_error = ''`,
+		  created_by = EXCLUDED.created_by, updated_at = now(), holdings = '[]', total_cents = 0, synced_at = NULL, sync_error = '',
+		  invested_cents = 0, invested_synced_at = NULL, invested_error = ''`,
 		apiKey, secretEnc, nz(s.userID))
 }
 
@@ -88,4 +99,20 @@ func (s *Store) MarkBinanceError(msg string, clear bool) error {
 
 func (s *Store) DeleteBinanceAccount() error {
 	return s.exec(`DELETE FROM binance_accounts`)
+}
+
+// SaveBinanceInvested records the cost basis read from Binance's history.
+func (s *Store) SaveBinanceInvested(cents int64, at time.Time) error {
+	return s.exec(`UPDATE binance_accounts SET invested_cents = $1, invested_synced_at = $2, invested_error = ''`, cents, at)
+}
+
+// MarkBinanceInvestedError records why the history read failed; the last
+// basis stays.
+func (s *Store) MarkBinanceInvestedError(msg string) error {
+	return s.exec(`UPDATE binance_accounts SET invested_error = $1`, msg)
+}
+
+// SetBinanceAdjust sets the manual adjustment of the cost basis.
+func (s *Store) SetBinanceAdjust(cents int64) error {
+	return s.exec(`UPDATE binance_accounts SET adjust_cents = $1`, cents)
 }

@@ -75,7 +75,9 @@ func (t *tools) register(s *mcp.Server) {
 		Description: "Mostra, sem gravar, o que a próxima sincronização de uma conexão do Open Finance faria com cada transação nova do banco: novo (com a categoria), confirma recorrência, já lançado (com o lançamento que bate) ou não entra (e por quê). Útil para o usuário desconsiderar algo antes (import_open_finance com exclude)."}, t.previewOpenFinance)
 
 	addTool(s, &mcp.Tool{Name: "get_crypto_balances", Annotations: readOnly,
-		Description: "Saldos de cripto da Binance (chave só de leitura que o usuário cadastrou no app), da última leitura guardada: cada ativo por carteira (spot, funding, earn), quantidade e valor em reais pelos preços da própria Binance, e o total. É só uma foto: não entra no caixa, nas receitas nem nos gastos. Para ler agora, refresh_binance."}, t.getCryptoBalances)
+		Description: "Saldos de cripto da Binance (chave só de leitura que o usuário cadastrou no app), da última leitura guardada: cada ativo por carteira (spot, funding, earn), quantidade e valor em reais pelos preços da própria Binance, o total, quanto foi investido (histórico de depósitos/saques em reais da Binance + ajuste manual) e o ganho em reais e %. Fica no patrimônio, fora do caixa. Para ler agora, refresh_binance."}, t.getCryptoBalances)
+	addTool(s, &mcp.Tool{Name: "get_investments", Annotations: readOnly,
+		Description: "Patrimônio da carteira: caixa estimado hoje (liquidez diária, o mesmo de get_overview), cripto da Binance (valor, investido e ganho) e outros bens informados à mão (apartamento, carro...) com o valor estimado hoje pela valorização anual. Só o caixa entra no fluxo e na projeção."}, t.getInvestments)
 
 	// writes
 	addTool(s, &mcp.Tool{Name: "add_transactions", Annotations: write,
@@ -91,6 +93,12 @@ func (t *tools) register(s *mcp.Server) {
 		Description: "Liga ou desliga a importação da conta corrente (pix, débito, boletos, receitas) de uma conexão do Open Finance. Por padrão só o cartão entra, que é o dado mais confiável. Ligar traz o histórico da conta na próxima sincronização. Só quando o usuário pedir."}, t.setOpenFinanceBank)
 	addTool(s, &mcp.Tool{Name: "refresh_binance", Annotations: idempotent,
 		Description: "Lê agora os saldos da Binance e guarda a foto (mesma saída de get_crypto_balances). Antes, confere na Binance que a chave continua só de leitura; se ela puder negociar, sacar ou transferir, recusa e apaga os saldos guardados. Cadastrar ou trocar a chave é só no app (Perfil → Binance)."}, t.refreshBinance)
+	addTool(s, &mcp.Tool{Name: "set_crypto_adjustment", Annotations: idempotent,
+		Description: "Define o ajuste manual do valor investido em cripto, somado ao que a Binance mostra de depósitos e saques em reais: positivo para cripto que veio de outra corretora ou carteira (pelo que o usuário pagou), negativo para cripto que saiu da Binance. Substitui o ajuste anterior; 0 remove. Só com o valor que o usuário informar."}, t.setCryptoAdjustment)
+	addTool(s, &mcp.Tool{Name: "save_asset", Annotations: idempotent,
+		Description: "Cria (sem id) ou altera (com id; envie todos os campos) um bem do patrimônio que não é caixa nem cripto (apartamento, carro, terreno...): nome, valor em reais numa data (padrão hoje, nunca no futuro) e valorização % ao ano (negativa para o que perde valor). O valor de hoje é estimado pela taxa. Não entra no caixa."}, t.saveAsset)
+	addTool(s, &mcp.Tool{Name: "delete_asset", Annotations: destructive,
+		Description: "Exclui um bem do patrimônio (get_investments lista os ids). Irreversível."}, t.deleteAsset)
 	addTool(s, &mcp.Tool{Name: "set_budget", Annotations: idempotent,
 		Description: "Define a meta mensal do gasto do dia a dia da carteira (vale para todos que a compartilham); 0 desliga o orçamento. Só quando o usuário pedir."}, t.setBudget)
 	addTool(s, &mcp.Tool{Name: "update_transaction", Annotations: idempotent,

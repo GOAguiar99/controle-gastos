@@ -6,11 +6,16 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"controle-gastos/internal/app"
 )
 
 type fakeBinance struct{ perms map[string]bool }
+
+func (f *fakeBinance) FiatFlows(context.Context, time.Time) ([]app.FiatFlow, error) {
+	return []app.FiatFlow{{Kind: "deposit", Currency: "BRL", Amount: 4000}}, nil
+}
 
 func (f *fakeBinance) Permissions(context.Context) (map[string]bool, error) { return f.perms, nil }
 func (f *fakeBinance) Balances(context.Context) ([]app.CryptoBalance, error) {
@@ -49,8 +54,12 @@ func TestBinanceWeb(t *testing.T) {
 	if res.StatusCode != http.StatusSeeOther || !strings.Contains(res.Header.Get("Location"), "/perfil/binance") {
 		t.Fatalf("save: %d %s", res.StatusCode, res.Header.Get("Location"))
 	}
-	p := string(mustGet(t, client, ts.URL+"/perfil/binance"))
-	for _, want := range []string{"só leitura · …WXYZ", "0,015", "1.234,5", "Earn", "R$ 7.500,00", "R$ 19.845,00"} {
+	if p := string(mustGet(t, client, ts.URL+"/perfil/binance")); !strings.Contains(p, "só leitura · …WXYZ") || !strings.Contains(p, "/investimentos#cripto") {
+		t.Fatal("Perfil doesn't show the key and the link to the balances")
+	}
+	// worth 19.845, invested 4.000 (deposit): +15.845 (+396,1%)
+	p := string(mustGet(t, client, ts.URL+"/investimentos"))
+	for _, want := range []string{"0,015", "1.234,5", "Earn", "R$ 7.500,00", "R$ 19.845,00", "R$ 4.000,00", "+R$ 15.845,00", "+396,1%"} {
 		if !strings.Contains(p, want) {
 			t.Fatalf("page lacks %q", want)
 		}
@@ -58,9 +67,16 @@ func TestBinanceWeb(t *testing.T) {
 	if strings.Contains(p, "s3cr3t") {
 		t.Fatal("secret on the page")
 	}
-	if res, _ := client.PostForm(ts.URL+"/config/binance/atualizar", nil); res.StatusCode != http.StatusSeeOther ||
-		!strings.Contains(res.Header.Get("Location"), url.QueryEscape("Saldos atualizados")) {
+	if res, _ := client.PostForm(ts.URL+"/investimentos/cripto/atualizar", nil); res.StatusCode != http.StatusSeeOther ||
+		!strings.Contains(res.Header.Get("Location"), url.QueryEscape("Cripto atualizada")) {
 		t.Fatalf("refresh: %d %s", res.StatusCode, res.Header.Get("Location"))
+	}
+	// a manual adjustment for crypto bought elsewhere
+	if res, _ := client.PostForm(ts.URL+"/investimentos/cripto/ajuste", url.Values{"adjust": {"-1.000,00"}}); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("adjust: %d", res.StatusCode)
+	}
+	if p := string(mustGet(t, client, ts.URL+"/investimentos")); !strings.Contains(p, "R$ 3.000,00") || !strings.Contains(p, "+R$ 16.845,00") {
+		t.Fatal("adjustment not applied")
 	}
 	if res, _ := client.PostForm(ts.URL+"/config/binance/remover", nil); res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("remove: %d", res.StatusCode)
@@ -75,5 +91,41 @@ func TestCryptoQty(t *testing.T) {
 		if got := cryptoQty(in); got != want {
 			t.Errorf("cryptoQty(%v) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestInvestmentsWeb(t *testing.T) {
+	ts, client, env := newTestServer(t)
+	env.mustLogin(t, client, anaUser)
+
+	// "Caixa hoje" on the home page leads to Investimentos
+	if p := string(mustGet(t, client, ts.URL+"/")); !strings.Contains(p, `href="/investimentos"`) {
+		t.Fatal("home doesn't link to Investimentos")
+	}
+	p := string(mustGet(t, client, ts.URL+"/investimentos"))
+	if !strings.Contains(p, "Nenhum bem cadastrado") || !strings.Contains(p, "APP_DATA_KEY") {
+		t.Fatal("empty page")
+	}
+	res, _ := client.PostForm(ts.URL+"/investimentos/bens", url.Values{"name": {"Apartamento"}, "value": {"500.000,00"},
+		"value_date": {env.app.Today().AddDate(-1, 0, 0).Format("2006-01-02")}, "appreciation": {"10"}})
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("save asset: %d", res.StatusCode)
+	}
+	p = string(mustGet(t, client, ts.URL+"/investimentos"))
+	if !strings.Contains(p, "Apartamento") || !strings.Contains(p, "10% a.a.") || !strings.Contains(p, "R$ 550.0") {
+		t.Fatal("asset not shown with its appreciation")
+	}
+	// the home page shows the net worth next to the cash
+	if h := string(mustGet(t, client, ts.URL+"/")); !strings.Contains(h, "Patrimônio") || !strings.Contains(h, "R$ 550.0") {
+		t.Fatal("net worth not on the home page")
+	}
+	if res, _ := client.PostForm(ts.URL+"/investimentos/bens", url.Values{"name": {"X"}, "value": {"abc"}, "value_date": {"2026-01-01"}}); res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("bad value: %d", res.StatusCode)
+	}
+	if res, _ := client.PostForm(ts.URL+"/investimentos/bens/1/excluir", nil); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("delete: %d", res.StatusCode)
+	}
+	if p := string(mustGet(t, client, ts.URL+"/investimentos")); !strings.Contains(p, "Nenhum bem cadastrado") {
+		t.Fatal("asset still listed")
 	}
 }

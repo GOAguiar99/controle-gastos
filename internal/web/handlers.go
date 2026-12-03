@@ -257,6 +257,12 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	pastTot, nextTot := sumRows(rows, true), sumRows(rows, false)
+	// crypto and other assets: shown with the cash as the net worth, never in it
+	nonCash, err := svcOf(r).NonCashTotal()
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 
 	s.render(w, r, "dashboard", page{
 		"Title": "Início", "Month": sel, "Prev": sel.Add(-1), "Next": sel.Add(1), "Current": cur, "Welcome": !hasData, "Budget": budget,
@@ -264,7 +270,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		"FlowRows": rows, "PastTot": pastTot, "NextTot": nextTot,
 		"PastN": len(pastRows), "NextN": len(nextRows),
 		"ExpCats": expCats, "CatMax": catMax(expCats), "CatAvgFrom": sel.Add(-catAvgMonths), "CatAvgTo": sel.Add(-1), "CatClosed": sel < cur, "ProjectedCount": projectedCount, "Chart": cd,
-		"Fc": o.Forecast, "FcEnd": fcEnd(o.Forecast),
+		"Fc": o.Forecast, "FcEnd": fcEnd(o.Forecast), "NonCash": nonCash, "Patrimony": flow.Current + nonCash,
 	})
 }
 

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"controle-gastos/internal/db"
+	"controle-gastos/internal/finance"
 )
 
 // Binance (read-only): a wallet saves one Binance API key to see its crypto
@@ -85,6 +86,29 @@ type BinanceInfo struct {
 	TotalCents int64
 	SyncedAt   time.Time // zero = never refreshed
 	SyncError  string
+	// Cost basis: InvestedCents is read from Binance's fiat history (zero
+	// InvestedAt = not read yet); AdjustCents is the manual adjustment.
+	InvestedCents int64
+	InvestedAt    time.Time
+	InvestedError string
+	AdjustCents   int64
+}
+
+// HasBasis reports whether there is a cost basis to compare with.
+func (b BinanceInfo) HasBasis() bool { return !b.InvestedAt.IsZero() || b.AdjustCents != 0 }
+
+// BasisCents is how much went into the crypto, in reais.
+func (b BinanceInfo) BasisCents() int64 { return b.InvestedCents + b.AdjustCents }
+
+// GainCents is what the crypto is worth now minus what went into it.
+func (b BinanceInfo) GainCents() int64 { return b.TotalCents - b.BasisCents() }
+
+// GainPct is the gain over the basis, in percent (0 without a positive basis).
+func (b BinanceInfo) GainPct() float64 {
+	if b.BasisCents() <= 0 {
+		return 0
+	}
+	return float64(b.GainCents()) / float64(b.BasisCents()) * 100
 }
 
 func binanceInfo(a db.BinanceAccount) BinanceInfo {
@@ -93,7 +117,8 @@ func binanceInfo(a db.BinanceAccount) BinanceInfo {
 		hint = hint[len(hint)-4:]
 	}
 	return BinanceInfo{Configured: true, KeyHint: hint, UpdatedAt: a.UpdatedAt, Holdings: a.Holdings,
-		TotalCents: a.TotalCents, SyncedAt: a.SyncedAt, SyncError: a.SyncError}
+		TotalCents: a.TotalCents, SyncedAt: a.SyncedAt, SyncError: a.SyncError,
+		InvestedCents: a.InvestedCents, InvestedAt: a.InvestedSyncedAt, InvestedError: a.InvestedError, AdjustCents: a.AdjustCents}
 }
 
 // BinanceEnabled reports whether the server can keep a Binance secret
@@ -192,6 +217,79 @@ func (s *Service) RefreshBinance() (BinanceInfo, error) {
 		return binanceInfo(a), err
 	}
 	a.Holdings, a.TotalCents, a.SyncedAt, a.SyncError = h, total, now, ""
+	if err := s.refreshInvested(c, &a); err != nil {
+		return binanceInfo(a), err
+	}
+	return binanceInfo(a), nil
+}
+
+// binanceHistoryEvery is how often the fiat history is read again: it is
+// heavy in Binance's rate limit (45000 of the account's weight per call).
+const binanceHistoryEvery = time.Hour
+
+// binanceSince is when the history starts (Binance opened in July 2017).
+var binanceSince = time.Date(2017, 7, 1, 0, 0, 0, 0, time.UTC)
+
+// refreshInvested reads the cost basis from Binance's fiat history, at most
+// every binanceHistoryEvery. A failure is recorded on the account and the last
+// basis stays: the balances are still good.
+func (s *Service) refreshInvested(c Binance, a *db.BinanceAccount) error {
+	now := s.now()
+	if !a.InvestedSyncedAt.IsZero() && now.Sub(a.InvestedSyncedAt) < binanceHistoryEvery && a.InvestedError == "" {
+		return nil
+	}
+	flows, err := c.FiatFlows(s.st.Context(), binanceSince)
+	if err == nil {
+		var cents int64
+		if cents, err = s.investedCents(flows); err == nil {
+			a.InvestedCents, a.InvestedSyncedAt, a.InvestedError = cents, now, ""
+			return s.st.SaveBinanceInvested(cents, now)
+		}
+	}
+	a.InvestedError = "não foi possível ler o histórico de depósitos: " + ErrMessage(binanceErr(err))
+	return s.st.MarkBinanceInvestedError(a.InvestedError)
+}
+
+// investedCents is the net money that entered Binance, in reais: deposits
+// and direct buys minus withdrawals, each converted by the PTAX of its day
+// when not in reais.
+func (s *Service) investedCents(flows []FiatFlow) (int64, error) {
+	var sum float64
+	for _, f := range flows {
+		amt := f.Amount
+		if f.Currency != "" && f.Currency != finance.BRLCode {
+			q, err := s.Rate(f.Currency, finance.DateOnly(f.At))
+			if err != nil {
+				return 0, err
+			}
+			amt *= q.Rate
+		}
+		if f.Kind == "withdraw" {
+			amt = -amt
+		}
+		sum += amt
+	}
+	return int64(math.Round(sum * 100)), nil
+}
+
+// SetCryptoAdjustment sets the manual part of the crypto cost basis, in
+// cents: positive for money invested elsewhere (crypto that arrived from
+// another exchange or wallet), negative for crypto moved out of Binance.
+func (s *Service) SetCryptoAdjustment(cents int64) (BinanceInfo, error) {
+	a, ok, err := s.st.BinanceAccount()
+	if err != nil {
+		return BinanceInfo{}, err
+	}
+	if !ok {
+		return BinanceInfo{}, invalid("cadastre a sua chave da Binance (só leitura) em Perfil → Binance")
+	}
+	if cents > 1e13 || cents < -1e13 {
+		return BinanceInfo{}, invalid("ajuste fora do limite")
+	}
+	if err := s.st.SetBinanceAdjust(cents); err != nil {
+		return BinanceInfo{}, err
+	}
+	a.AdjustCents = cents
 	return binanceInfo(a), nil
 }
 

@@ -401,16 +401,11 @@
 
   {{if .BN.Configured}}
   <article class="card" id="binance-saldos">
-    <div class="card-head"><h2>Saldos</h2><form method="post" action="/config/binance/atualizar"><button class="btn small">Atualizar</button></form></div>
-    <p class="muted">{{if isZeroTime .BN.SyncedAt}}Ainda não atualizou.{{else}}Atualizado {{ago .BN.SyncedAt $.Now}}.{{end}}</p>
+    <div class="of-row">
+      <div><strong>Cripto hoje: {{brl .BN.TotalCents}}</strong><br><span class="muted">{{if isZeroTime .BN.SyncedAt}}ainda não atualizou{{else}}atualizado {{ago .BN.SyncedAt $.Now}}{{end}}</span></div>
+      <a class="btn small" href="/investimentos#cripto">Saldos e ganho →</a>
+    </div>
     {{if .BN.SyncError}}<p class="of-alert"><span>{{.BN.SyncError}}</span></p>{{end}}
-    {{if .BN.Holdings}}
-    <div class="table-scroll"><table class="grid compact">
-      <thead><tr><th>Ativo</th><th>Carteira</th><th class="num">Quantidade</th><th class="num">Valor</th></tr></thead>
-      <tbody>{{range .BN.Holdings}}<tr><td><strong>{{.Asset}}</strong></td><td>{{walletName .Wallet}}</td><td class="num">{{cryptoQty .Amount}}</td><td class="num">{{if .PriceBRL}}{{brl .ValueCents}}{{else}}<span class="muted">sem cotação</span>{{end}}</td></tr>{{end}}</tbody>
-      <tfoot><tr><td colspan="3"><strong>Total</strong></td><td class="num"><strong>{{brl .BN.TotalCents}}</strong></td></tr></tfoot>
-    </table></div>
-    {{else if not (isZeroTime .BN.SyncedAt)}}<p class="muted">Nenhum saldo na conta.</p>{{end}}
   </article>
   {{end}}
 
@@ -418,8 +413,8 @@
     <summary>Como funciona</summary>
     <ul class="of-how">
       <li>Só leitura: o app confere na Binance as permissões da chave ao salvar e a cada atualização, e recusa qualquer chave que possa negociar, sacar ou transferir.</li>
-      <li>Entram Spot, Financiamento e Simple Earn (flexível e bloqueado). Futuros, margem e outras carteiras não aparecem.</li>
-      <li>Os valores em reais usam os preços da própria Binance (par em BRL, ou via USDT/BTC). É uma foto: não entra no caixa, nas receitas nem nos gastos.</li>
+      <li>Entram Spot, Financiamento e Simple Earn (flexível e bloqueado). Futuros, margem e outras carteiras não aparecem. Os saldos, o valor investido e o ganho ficam em <a class="link" href="/investimentos#cripto">Investimentos</a>.</li>
+      <li>Os valores em reais usam os preços da própria Binance (par em BRL, ou via USDT/BTC). Fica no patrimônio, fora do caixa: não entra nas receitas, nos gastos nem na projeção.</li>
       <li>Dica: na Binance, restrinja a chave ao IP do servidor para mais segurança.</li>
     </ul>
   </details>

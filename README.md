@@ -120,6 +120,18 @@ Entram Spot, Financiamento (funding) e Simple Earn (flexível e bloqueado); os t
 Earn, não contam duas vezes. Os valores em reais vêm dos próprios pares da Binance (`XBRL`, ou via USDT/USDC/BTC). Os
 saldos ficam guardados como uma foto (`binance_accounts`) e se atualizam no botão "Atualizar" ou com `refresh_binance`
 no MCP; `get_crypto_balances` lê a foto. É só patrimônio: não entra no caixa, nas receitas, nos gastos nem na projeção.
+
+O **valor investido** vem do histórico em reais da Binance: depósitos (Pix/TED) e compras direto no cartão ou banco,
+menos saques. Compras pagas com o saldo da conta ("Cash Balance") ficam de fora porque gastam um depósito já contado;
+outras moedas viram reais pela PTAX do dia. Esse histórico pesa 45 000 no limite por conta da Binance, então é relido
+no máximo a cada hora. Cripto vinda de outra corretora ou carteira não tem custo conhecido: entra por um ajuste manual.
+
+## Investimentos
+
+`/investimentos` mostra o patrimônio: o caixa de liquidez diária (o "Caixa hoje" da home, que leva para lá), a cripto
+com investido e ganho em R$ e %, e outros bens informados à mão (apartamento, carro...) com valor numa data e
+valorização anual, estimados dia a dia até hoje. Só o caixa entra no fluxo e na projeção. No MCP: `get_investments`,
+`save_asset`, `delete_asset` e `set_crypto_adjustment`.
 O secret é cifrado com `APP_DATA_KEY`, como o da Pluggy, e cadastrar a chave é só pela web.
 
 ## Rodar localmente

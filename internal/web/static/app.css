@@ -1151,3 +1151,7 @@ dialog.dlg h2 { margin: 0 0 8px; font-size: 1.1rem; }
 .limit-use { margin: 4px 0 12px; }
 .limit-head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: .9rem; }
 .limit-head > span:first-child { color: var(--muted); }
+
+/* "Caixa hoje" leads to Investimentos */
+.kpi-link { color: inherit; text-decoration: none; }
+.kpi-link:hover .kpi-value, .kpi-link:focus-visible .kpi-value { text-decoration: underline; text-underline-offset: 3px; }

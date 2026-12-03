@@ -1,0 +1,116 @@
+{{define "asset-fields"}}
+<label>Nome<input name="name" value="{{.Name}}" required maxlength="80" placeholder="Apartamento, carro..."></label>
+<div class="row">
+  <label>Valor (R$)<input name="value" value="{{if .Value}}{{money .Value}}{{end}}" inputmode="decimal" required data-money placeholder="650.000,00"></label>
+  <label>Na data<input type="date" name="value_date" value="{{if not (isZeroTime .ValueDate)}}{{iso .ValueDate}}{{end}}" required></label>
+</div>
+<label>Valorização (% ao ano)<input name="appreciation" value="{{if .AppreciationPct}}{{rate .AppreciationPct}}{{end}}" inputmode="decimal" placeholder="5"></label>
+<p class="hint">Negativo para o que perde valor (um carro, por exemplo: -10). O valor de hoje é estimado pela taxa, dia a dia.</p>
+{{end}}
+
+{{define "content"}}
+{{$inv := .Inv}}
+<div class="page-head">
+  <div>
+    <h1>Investimentos</h1>
+    <p class="muted">Seu patrimônio: o caixa de liquidez diária, a cripto e os outros bens. Só o caixa entra no fluxo e na projeção.</p>
+  </div>
+  <button type="button" class="btn ghost small" data-dialog-open="dlg-asset">+ Novo bem</button>
+</div>
+
+<section class="kpis kpis-3">
+  <article class="kpi"><span class="kpi-label">Patrimônio</span><strong class="kpi-value">{{brl $inv.Total}}</strong></article>
+  <article class="kpi"><span class="kpi-label">Caixa (liquidez diária)</span><strong class="kpi-value {{if neg $inv.Cash}}negc{{end}}">{{brl $inv.Cash}}</strong>
+    <span class="kpi-sub"><a class="link" href="/perfil/preferencias#contas">contas do caixa</a></span></article>
+  <article class="kpi"><span class="kpi-label">Cripto</span><strong class="kpi-value">{{brl $inv.Crypto.TotalCents}}</strong>
+    {{with $inv.Crypto}}{{if and .Configured .HasBasis}}<span class="kpi-sub"><span class="{{if neg .GainCents}}negc{{else}}pos{{end}}">{{signed .GainCents}} ({{gainPct .GainPct}})</span></span>{{end}}{{end}}</article>
+  <article class="kpi"><span class="kpi-label">Outros bens</span><strong class="kpi-value">{{brl $inv.AssetsTotal}}</strong></article>
+</section>
+
+<section class="stack">
+  {{if $inv.CashAccounts}}
+  <article class="card" id="caixa">
+    <div class="card-head"><h2>Caixa · liquidez diária</h2><a class="link" href="/perfil/preferencias#contas">editar</a></div>
+    <div class="table-scroll"><table class="grid compact">
+      <thead><tr><th>Conta</th><th class="num">Rende</th><th class="num">Último saldo</th></tr></thead>
+      <tbody>{{range $inv.CashAccounts}}<tr><td>{{.Name}}</td><td class="num">{{if .CDIPct}}{{rate .CDIPct}}% do CDI{{else}}—{{end}}</td><td class="num">{{brl .Balance}}{{if not (isZeroTime .BalanceDate)}} <small class="muted">em {{dm .BalanceDate}}</small>{{end}}</td></tr>{{end}}</tbody>
+    </table></div>
+    <p class="hint">O caixa de hoje é o último saldo informado mais o que entrou e saiu desde então.</p>
+  </article>
+  {{end}}
+
+  <article class="card" id="cripto">
+    {{with $inv.Crypto}}
+    <div class="card-head"><h2>Cripto · Binance</h2>{{if .Configured}}<form method="post" action="/investimentos/cripto/atualizar"><button class="btn small">Atualizar</button></form>{{end}}</div>
+    {{if not .Configured}}
+      <p class="muted">{{if $.BNEnabled}}Cadastre uma chave da Binance só de leitura em <a class="link" href="/perfil/binance">Perfil → Binance</a> para ver os saldos e o ganho.{{else}}O servidor ainda não tem a chave para guardar credenciais (APP_DATA_KEY).{{end}}</p>
+    {{else}}
+      <p class="muted">{{if isZeroTime .SyncedAt}}Ainda não atualizou.{{else}}Atualizado {{ago .SyncedAt $.Now}}.{{end}}</p>
+      {{if .SyncError}}<p class="of-alert"><span>{{.SyncError}}</span></p>{{end}}
+      <div class="flow-stats">
+        <div><span>Vale hoje</span><strong>{{brl .TotalCents}}</strong></div>
+        <div><span>Investido</span><strong>{{if .HasBasis}}{{brl .BasisCents}}{{else}}—{{end}}</strong>{{if .AdjustCents}}<small>{{brl .InvestedCents}} da Binance {{signed .AdjustCents}} de ajuste</small>{{end}}</div>
+        <div><span>Ganho</span>{{if .HasBasis}}<strong class="{{if neg .GainCents}}negc{{else}}pos{{end}}">{{signed .GainCents}}</strong><small>{{gainPct .GainPct}}</small>{{else}}<strong>—</strong>{{end}}</div>
+      </div>
+      {{if .InvestedError}}<p class="of-alert"><span>{{.InvestedError}}</span></p>{{end}}
+      {{if .Holdings}}
+      <div class="table-scroll"><table class="grid compact">
+        <thead><tr><th>Ativo</th><th>Carteira</th><th class="num">Quantidade</th><th class="num">Valor</th></tr></thead>
+        <tbody>{{range .Holdings}}<tr><td><strong>{{.Asset}}</strong></td><td>{{walletName .Wallet}}</td><td class="num">{{cryptoQty .Amount}}</td><td class="num">{{if .PriceBRL}}{{brl .ValueCents}}{{else}}<span class="muted">sem cotação</span>{{end}}</td></tr>{{end}}</tbody>
+      </table></div>
+      {{else if not (isZeroTime .SyncedAt)}}<p class="muted">Nenhum saldo na conta.</p>{{end}}
+      <details class="more-details">
+        <summary>Como o investido é calculado</summary>
+        <p class="hint">Pelo histórico da Binance: depósitos em reais (Pix, TED) e compras direto no cartão ou banco, menos saques em reais. Outras moedas viram reais pela PTAX do dia. Compras com o saldo da conta não contam de novo. Cripto que veio de outra corretora ou carteira não tem custo conhecido: some aqui o que você pagou por ela (ou subtraia o que tirou da Binance).</p>
+        <form method="post" action="/investimentos/cripto/ajuste" class="form row">
+          <label>Ajuste (R$)<input name="adjust" value="{{if .AdjustCents}}{{if neg .AdjustCents}}-{{end}}{{money (abs .AdjustCents)}}{{end}}" inputmode="decimal" placeholder="0,00 (negativo para subtrair)"></label>
+          <button class="btn">Salvar ajuste</button>
+        </form>
+      </details>
+    {{end}}
+    {{end}}
+  </article>
+
+  <article class="card" id="bens">
+    <div class="card-head"><h2>Outros bens</h2><button type="button" class="btn small ghost" data-dialog-open="dlg-asset">+ Novo bem</button></div>
+    {{if $inv.Assets}}
+    <div class="table-scroll"><table class="grid compact">
+      <thead><tr><th>Bem</th><th class="num">Valor informado</th><th class="num">Valorização</th><th class="num">Estimado hoje</th><th></th></tr></thead>
+      <tbody>{{range $inv.Assets}}<tr>
+        <td><strong>{{.Name}}</strong></td>
+        <td class="num">{{brl .Value}} <small class="muted">em {{dmy .ValueDate}}</small></td>
+        <td class="num">{{if .AppreciationPct}}{{rate .AppreciationPct}}% a.a.{{else}}—{{end}}</td>
+        <td class="num">{{brl .Estimated}}{{if .Change}} <small class="{{if neg .Change}}negc{{else}}pos{{end}}">{{signed .Change}}</small>{{end}}</td>
+        <td class="num">
+          <details class="of-more" data-menu><summary class="btn small ghost" aria-label="Opções">⋯</summary>
+            <div class="menu-panel" role="menu">
+              <button type="button" role="menuitem" class="menu-btn" data-dialog-open="dlg-asset-{{.ID}}">Editar</button>
+              <form method="post" action="/investimentos/bens/{{.ID}}/excluir" data-confirm="Excluir {{.Name}}?"><button role="menuitem" class="menu-btn danger-text">Excluir</button></form>
+            </div>
+          </details>
+        </td>
+      </tr>{{end}}</tbody>
+    </table></div>
+    {{else}}
+    <p class="empty">Nenhum bem cadastrado. <button type="button" class="link" data-dialog-open="dlg-asset">Cadastrar um</button> (apartamento, carro...)</p>
+    {{end}}
+  </article>
+</section>
+
+<dialog id="dlg-asset" class="dlg" aria-labelledby="dlg-asset-t">
+  <form method="post" action="/investimentos/bens" class="form">
+    <h2 id="dlg-asset-t">Novo bem</h2>
+    {{template "asset-fields" (newAsset $.Today)}}
+    <div class="card-actions"><button class="btn primary">Adicionar</button><button type="button" class="btn ghost" data-dialog-close>Cancelar</button></div>
+  </form>
+</dialog>
+{{range $inv.Assets}}
+<dialog id="dlg-asset-{{.ID}}" class="dlg" aria-labelledby="dlg-asset-{{.ID}}-t">
+  <form method="post" action="/investimentos/bens/{{.ID}}" class="form">
+    <h2 id="dlg-asset-{{.ID}}-t">Editar {{.Name}}</h2>
+    {{template "asset-fields" .Asset}}
+    <div class="card-actions"><button class="btn primary">Salvar</button><button type="button" class="btn ghost" data-dialog-close>Cancelar</button></div>
+  </form>
+</dialog>
+{{end}}
+{{end}}

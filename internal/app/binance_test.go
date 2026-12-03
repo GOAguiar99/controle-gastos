@@ -5,26 +5,35 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
+	"controle-gastos/internal/db"
 	"controle-gastos/internal/db/dbtest"
 )
 
 type fakeBinance struct {
-	perms  map[string]bool
-	bals   []CryptoBalance
-	prices map[string]float64
-	err    error
-	key    string
+	perms    map[string]bool
+	bals     []CryptoBalance
+	prices   map[string]float64
+	err      error
+	key      string
+	flows    []FiatFlow
+	flowsErr error
+	flowsN   int // how many times the history was read
 }
 
 func (f *fakeBinance) Permissions(context.Context) (map[string]bool, error) { return f.perms, f.err }
 func (f *fakeBinance) Balances(context.Context) ([]CryptoBalance, error)    { return f.bals, nil }
 func (f *fakeBinance) Prices(context.Context) (map[string]float64, error)   { return f.prices, nil }
+func (f *fakeBinance) FiatFlows(context.Context, time.Time) ([]FiatFlow, error) {
+	f.flowsN++
+	return f.flows, f.flowsErr
+}
 
 const (
 	testBNKey    = "AbCdEfGh1234567890abcdWXYZ"
@@ -208,6 +217,21 @@ func TestBinanceHTTPClient(t *testing.T) {
 			w.Write([]byte(`{"rows":[{"asset":"DOT","amount":"30"}],"total":1}`))
 		case "/api/v3/ticker/price":
 			w.Write([]byte(`[{"symbol":"BTCBRL","price":"500000.00"}]`))
+		case "/sapi/v1/fiat/orders":
+			if r.URL.Query().Get("beginTime") == "" {
+				t.Error("history without beginTime (Binance would return only 30 days)")
+			}
+			if r.URL.Query().Get("transactionType") == "0" {
+				w.Write([]byte(`{"code":"000000","data":[
+					{"fiatCurrency":"BRL","indicatedAmount":"1000.00","amount":"999.00","status":"Successful","createTime":1700000000000},
+					{"fiatCurrency":"BRL","indicatedAmount":"500.00","amount":"500.00","status":"Failed","createTime":1700000000000}]}`))
+			} else {
+				w.Write([]byte(`{"code":"000000","data":[{"fiatCurrency":"BRL","indicatedAmount":"200.00","amount":"198.00","status":"Finished","createTime":1700000000000}]}`))
+			}
+		case "/sapi/v1/fiat/payments":
+			w.Write([]byte(`{"code":"000000","data":[
+				{"fiatCurrency":"BRL","sourceAmount":"300.00","status":"Completed","paymentMethod":"Credit Card","createTime":1700000000000},
+				{"fiatCurrency":"BRL","sourceAmount":"700.00","status":"Completed","paymentMethod":"Cash Balance","createTime":1700000000000}]}`))
 		default:
 			t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
 			w.WriteHeader(404)
@@ -238,8 +262,77 @@ func TestBinanceHTTPClient(t *testing.T) {
 	if p, err := c.Prices(ctx); err != nil || p["BTCBRL"] != 500000 {
 		t.Fatalf("prices: %v %v", p, err)
 	}
+	flows, err := c.FiatFlows(ctx, binanceSince)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got = map[string]float64{}
+	for _, f := range flows {
+		got[f.Kind] += f.Amount
+	}
+	// the failed deposit and the buy paid from the balance are left out;
+	// deposits count what left the bank, withdrawals what came back
+	if len(flows) != 3 || got["deposit"] != 1000 || got["withdraw"] != 198 || got["buy"] != 300 {
+		t.Fatalf("flows: %+v", flows)
+	}
 	_, err = NewBinance(testBNKey, "wrong-secret").Permissions(ctx)
 	if e := binanceErr(err); !IsValidation(e) {
 		t.Fatalf("wrong secret: %v", err)
+	}
+}
+
+func TestBinanceCostBasis(t *testing.T) {
+	f := &fakeBinance{perms: readOnlyPerms(),
+		bals:   []CryptoBalance{{"BTC", "spot", 0.01}},
+		prices: map[string]float64{"BTCBRL": 500000}, // R$ 5.000
+		flows: []FiatFlow{
+			{"deposit", "BRL", 3000, time.Date(2025, 3, 10, 12, 0, 0, 0, time.UTC)},
+			{"buy", "BRL", 1500, time.Date(2025, 4, 10, 12, 0, 0, 0, time.UTC)},
+			{"withdraw", "BRL", 500, time.Date(2025, 5, 10, 12, 0, 0, 0, time.UTC)},
+			{"deposit", "USD", 100, time.Date(2025, 6, 10, 12, 0, 0, 0, time.UTC)}, // × 5,00 = R$ 500
+		},
+	}
+	svc := binanceService(t, f)
+	if err := svc.Store().SaveFXRates([]db.FXQuote{{Currency: "USD", Date: time.Date(2025, 6, 10, 0, 0, 0, 0, time.UTC), Rate: 5}}); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	svc.SetClock(func() time.Time { return now })
+	info, err := svc.SaveBinanceKey(testBNKey, testBNSecret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 3000 + 1500 − 500 + 500 = 4500 invested; worth 5000: +500 (+11,1%)
+	if !info.HasBasis() || info.InvestedCents != 450000 || info.BasisCents() != 450000 || info.GainCents() != 50000 || math.Abs(info.GainPct()-11.111) > 0.01 {
+		t.Fatalf("basis: %+v gain %d %.3f", info, info.GainCents(), info.GainPct())
+	}
+	// the history is heavy: not read again within the hour
+	now = now.Add(30 * time.Minute)
+	if _, err := svc.RefreshBinance(); err != nil || f.flowsN != 1 {
+		t.Fatalf("history read %d times: %v", f.flowsN, err)
+	}
+	now = now.Add(time.Hour)
+	f.flows = append(f.flows, FiatFlow{"deposit", "BRL", 1000, now})
+	if info, err = svc.RefreshBinance(); err != nil || f.flowsN != 2 || info.InvestedCents != 550000 {
+		t.Fatalf("history after an hour: %d %+v %v", f.flowsN, info, err)
+	}
+	// a failing history keeps the balances and the last basis
+	now = now.Add(2 * time.Hour)
+	f.flowsErr = &binanceError{status: 429, code: -1003, msg: "Too many requests"}
+	if info, err = svc.RefreshBinance(); err != nil || info.InvestedCents != 550000 || info.InvestedError == "" || info.SyncError != "" {
+		t.Fatalf("history error: %+v %v", info, err)
+	}
+	// and it is retried on the next refresh, even within the hour
+	f.flowsErr = nil
+	if info, err = svc.RefreshBinance(); err != nil || info.InvestedError != "" || f.flowsN != 4 {
+		t.Fatalf("retry: %d %+v %v", f.flowsN, info, err)
+	}
+
+	// crypto that came from another exchange: the manual adjustment adds to it
+	if info, err = svc.SetCryptoAdjustment(-50000); err != nil || info.BasisCents() != 500000 || info.GainCents() != 0 {
+		t.Fatalf("adjust: %+v %v", info, err)
+	}
+	if got, _ := svc.Binance(); got.AdjustCents != -50000 {
+		t.Fatalf("adjust stored: %+v", got)
 	}
 }

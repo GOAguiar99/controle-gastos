@@ -25,6 +25,17 @@ type Binance interface {
 	Balances(ctx context.Context) ([]CryptoBalance, error)
 	// Prices is the last price of every symbol ("BTCBRL" → 350000.0).
 	Prices(ctx context.Context) (map[string]float64, error)
+	// FiatFlows is the money that entered or left the account in fiat since
+	// `from`: completed deposits, withdrawals and direct buys (card, bank).
+	FiatFlows(ctx context.Context, from time.Time) ([]FiatFlow, error)
+}
+
+// FiatFlow is fiat that entered (deposit, buy) or left (withdraw) Binance.
+type FiatFlow struct {
+	Kind     string // deposit | withdraw | buy
+	Currency string // BRL, USD...
+	Amount   float64
+	At       time.Time
 }
 
 // CryptoBalance is an amount of one asset in one wallet.
@@ -207,6 +218,76 @@ func (b *BinanceHTTP) Prices(ctx context.Context) (map[string]float64, error) {
 	out := make(map[string]float64, len(res))
 	for _, x := range res {
 		out[x.Symbol] = num(x.Price)
+	}
+	return out, nil
+}
+
+// fiatMaxPages bounds the fiat history listings (500 rows per page).
+const fiatMaxPages = 20
+
+// fiatOK are the statuses of fiat orders and payments that moved money.
+var fiatOK = map[string]bool{"Successful": true, "Finished": true, "Completed": true}
+
+// FiatFlows reads, from `from` to now: BRL/fiat deposits and withdrawals
+// (/sapi/v1/fiat/orders, heavy in Binance's rate limit: one call per type
+// covering the whole period) and buys paid straight from a card or bank
+// (/sapi/v1/fiat/payments). Buys paid with the "Cash Balance" spend a deposit
+// already counted, so they are left out.
+func (b *BinanceHTTP) FiatFlows(ctx context.Context, from time.Time) ([]FiatFlow, error) {
+	var out []FiatFlow
+	list := func(path, txType string, each func(row map[string]any)) error {
+		for page := 1; page <= fiatMaxPages; page++ {
+			var res struct {
+				Data []map[string]any `json:"data"`
+			}
+			q := url.Values{}
+			q.Set("transactionType", txType)
+			q.Set("beginTime", strconv.FormatInt(from.UnixMilli(), 10))
+			q.Set("endTime", strconv.FormatInt(time.Now().UnixMilli(), 10))
+			q.Set("page", strconv.Itoa(page))
+			q.Set("rows", "500")
+			if err := b.signed(ctx, http.MethodGet, path, q, &res); err != nil {
+				return err
+			}
+			for _, row := range res.Data {
+				if st, _ := row["status"].(string); fiatOK[st] {
+					each(row)
+				}
+			}
+			if len(res.Data) < 500 {
+				return nil
+			}
+		}
+		return nil
+	}
+	str := func(row map[string]any, k string) string { v, _ := row[k].(string); return v }
+	at := func(row map[string]any) time.Time {
+		ms, _ := row["createTime"].(float64)
+		return time.UnixMilli(int64(ms)).UTC()
+	}
+	if err := list("/sapi/v1/fiat/orders", "0", func(r map[string]any) {
+		// indicatedAmount: what left the bank (the fee is part of the cost)
+		amt := num(str(r, "indicatedAmount"))
+		if amt == 0 {
+			amt = num(str(r, "amount"))
+		}
+		out = append(out, FiatFlow{"deposit", str(r, "fiatCurrency"), amt, at(r)})
+	}); err != nil {
+		return nil, err
+	}
+	if err := list("/sapi/v1/fiat/orders", "1", func(r map[string]any) {
+		// amount: what came back to the bank, after the fee
+		out = append(out, FiatFlow{"withdraw", str(r, "fiatCurrency"), num(str(r, "amount")), at(r)})
+	}); err != nil {
+		return nil, err
+	}
+	if err := list("/sapi/v1/fiat/payments", "0", func(r map[string]any) {
+		if str(r, "paymentMethod") == "Cash Balance" {
+			return
+		}
+		out = append(out, FiatFlow{"buy", str(r, "fiatCurrency"), num(str(r, "sourceAmount")), at(r)})
+	}); err != nil {
+		return nil, err
 	}
 	return out, nil
 }

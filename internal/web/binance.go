@@ -31,21 +31,6 @@ func (s *Server) saveBinanceKey(w http.ResponseWriter, r *http.Request) {
 	profileDone(w, r, tabBinance, msg)
 }
 
-func (s *Server) refreshBinance(w http.ResponseWriter, r *http.Request) {
-	svc, cancel := svcOf(r).Detached(bnTimeout)
-	defer cancel()
-	if _, err := svc.RefreshBinance(); err != nil {
-		if app.IsValidation(err) {
-			profileDone(w, r, tabBinance, "Não atualizou: "+app.ErrMessage(err))
-			return
-		}
-		logErr(err)
-		profileDone(w, r, tabBinance, "Não atualizou: não foi possível falar com a Binance agora")
-		return
-	}
-	profileDone(w, r, tabBinance, "Saldos atualizados")
-}
-
 func (s *Server) deleteBinanceKey(w http.ResponseWriter, r *http.Request) {
 	if err := svcOf(r).DeleteBinanceKey(); err != nil {
 		s.fail(w, err)
