@@ -992,6 +992,56 @@ func TestOpenFinanceCardDatesApart(t *testing.T) {
 	}
 }
 
+// An app transaction already taken as the twin of a bank transaction stays
+// taken in the next syncs: the 01/12 parking (6 days after the 24/11 one, the
+// same merchant) is a new purchase, not the 24/11 one again.
+func TestOpenFinanceTwinAcrossSyncs(t *testing.T) {
+	s := newSvc(t)
+	f := newFakeOF()
+	s.SetOpenFinance(f)
+	f.addItem(s, "item-00000001")
+	f.accounts["item-00000001"] = []OFAccount{{ID: "card", Type: "CREDIT"}}
+	f.txs["card"] = []OFTransaction{
+		ofTx("p23", "2026-11-23", "DEBIT", 28, "Bueno Park Estacioname"),
+		ofTx("p25", "2026-11-25", "DEBIT", 28, "Bueno Park Estacioname"),
+	}
+	for _, date := range []string{"2026-11-23", "2026-11-24"} {
+		if _, err := s.AddTx(TxIn{Kind: finance.Expense, Date: d(date), Amount: 2800, Category: CategoryRef{Name: "Transporte"}, Description: "Bueno Park Estacioname", Payment: finance.Credit}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.LinkOpenFinance("item-00000001", time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := s.SyncOpenFinance(); err != nil || res.Imported != 0 || res.Items[0].Duplicates != 2 {
+		t.Fatalf("first sync: %+v %v", res, err)
+	}
+	f.txs["card"] = append(f.txs["card"], ofTx("p01", "2026-12-01", "DEBIT", 28, "Bueno Park Estacioname"))
+	if res, err := s.SyncOpenFinance(); err != nil || res.Imported != 1 || res.Items[0].Duplicates != 0 {
+		t.Fatalf("second sync: %+v %v", res, err)
+	}
+}
+
+// Pluggy sends a calendar date as midnight UTC: it is that day, not 21h of
+// the day before in São Paulo (a purchase on the closing day would move to
+// the previous fatura). A real time still counts in local time.
+func TestOFDateMidnightUTC(t *testing.T) {
+	sp, err := time.LoadLocation("America/Sao_Paulo")
+	if err != nil {
+		t.Skip(err)
+	}
+	for in, want := range map[string]string{
+		"2026-12-02T00:00:00.000Z": "2026-12-02",
+		"2026-12-02T14:30:00.000Z": "2026-12-02",
+		"2026-12-02T01:30:00Z":     "2026-12-01",
+		"2026-12-02":               "2026-12-02",
+	} {
+		if got := ofDate(in, sp).Format("2006-01-02"); got != want {
+			t.Errorf("%s: %s, want %s", in, got, want)
+		}
+	}
+}
+
 // Food is split like Pluggy's (Mercado, Comer fora, Delivery); a wallet
 // without those categories keeps using Alimentação.
 func TestPluggyFoodCategories(t *testing.T) {

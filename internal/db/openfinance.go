@@ -173,9 +173,31 @@ func (s *Store) SetOpenFinanceBank(id int64, on bool) error {
 	return s.exec(`UPDATE open_finance_items SET bank_enabled = false WHERE id = $1`, id)
 }
 
+// OFSeen is a bank transaction handled by a sync; Entry is the app
+// transaction it was judged a duplicate of (0 = none).
+type OFSeen struct {
+	ID    string
+	Entry int64
+}
+
+// OpenFinanceClaimed returns the app transactions some bank transaction was
+// already judged a duplicate of.
+func (s *Store) OpenFinanceClaimed() (map[int64]bool, error) {
+	rows, err := s.query(`SELECT entry_id FROM open_finance_seen WHERE entry_id IS NOT NULL`)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	out := make(map[int64]bool, len(ids))
+	for _, id := range ids {
+		out[id] = true
+	}
+	return out, err
+}
+
 // SaveOpenFinanceSync inserts the imported transactions and marks every id
 // in seen as handled, all or nothing.
-func (s *Store) SaveOpenFinanceSync(ins []TxInput, seen []string, del []int64) ([]int64, error) {
+func (s *Store) SaveOpenFinanceSync(ins []TxInput, seen []OFSeen, del []int64) ([]int64, error) {
 	var ids []int64
 	err := s.InTx(func(s *Store) error {
 		for _, id := range del {
@@ -191,7 +213,7 @@ func (s *Store) SaveOpenFinanceSync(ins []TxInput, seen []string, del []int64) (
 			ids = append(ids, id)
 		}
 		for _, e := range seen {
-			if err := s.exec(`INSERT INTO open_finance_seen (external_id) VALUES ($1) ON CONFLICT DO NOTHING`, e); err != nil {
+			if err := s.exec(`INSERT INTO open_finance_seen (external_id, entry_id) VALUES ($1, NULLIF($2, 0)) ON CONFLICT DO NOTHING`, e.ID, e.Entry); err != nil {
 				return err
 			}
 		}

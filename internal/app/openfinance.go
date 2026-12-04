@@ -306,6 +306,7 @@ type OFRow struct {
 	keepTrying  bool       // a conflict: not marked seen, decided again next time
 	row         db.TxInput // what gets saved (OFNew, OFRecurrence)
 	deleteID    int64      // an IOF refund: the IOF transaction it deletes
+	matchID     int64      // a duplicate: the app transaction it repeats
 }
 
 // OFPreview is what importing a connection would do now.
@@ -642,6 +643,12 @@ func ofDate(v string, loc *time.Location) time.Time {
 		return time.Time{}
 	}
 	if t, err := time.Parse(time.RFC3339Nano, v); err == nil {
+		// Pluggy sends a calendar date as midnight UTC ("2026-12-02T00:00:00Z");
+		// in São Paulo that is 21h the day before, which would move a purchase
+		// on the closing day into the previous fatura
+		if u := t.UTC(); u.Hour() == 0 && u.Minute() == 0 && u.Second() == 0 && u.Nanosecond() == 0 {
+			return finance.DateOnly(u)
+		}
 		return finance.DateOnly(t.In(loc))
 	}
 	if t, err := time.Parse("2006-01-02", v); err == nil {
@@ -823,7 +830,12 @@ func (s *Service) decide(cands []ofCand) ([]OFRow, error) {
 	if err != nil {
 		return nil, err
 	}
-	used := map[int64]bool{}
+	// an app transaction already judged the twin of a bank transaction (in
+	// an earlier sync) is not the twin of another one
+	used, err := s.st.OpenFinanceClaimed()
+	if err != nil {
+		return nil, err
+	}
 	usedOcc := map[string]bool{}
 	recs, err := s.st.Recurrences()
 	if err != nil {
@@ -863,6 +875,7 @@ func (s *Service) decide(cands []ofCand) ([]OFRow, error) {
 		}
 		if e, ok := ofSameTx(existing, c, used, mine); ok {
 			used[e.ID] = true
+			r.matchID = e.ID
 			r.Status, r.Note = OFDuplicate, "já lançado em "+e.Date.Format("02/01/2006")+" ("+e.Category+cmpPrefix(" · ", e.Description)+")"
 			rows = append(rows, r)
 			continue
@@ -1092,12 +1105,12 @@ func abs64(v int64) int64 {
 // conflicts, decided again next time), in one SQL transaction.
 func (s *Service) saveRows(rows []OFRow, r *OFItemSync) error {
 	var ins []db.TxInput
-	var seen []string
+	var seen []db.OFSeen
 	var del []int64
 	for _, row := range rows {
 		if row.deleteID != 0 {
 			del = append(del, row.deleteID)
-			seen = append(seen, ofIOFRefundKey(row.ID))
+			seen = append(seen, db.OFSeen{ID: ofIOFRefundKey(row.ID)})
 			r.IOFRefunded++
 		}
 		switch row.Status {
@@ -1114,7 +1127,7 @@ func (s *Service) saveRows(rows []OFRow, r *OFItemSync) error {
 			r.Skipped++
 		}
 		if !row.keepTrying {
-			seen = append(seen, row.ID)
+			seen = append(seen, db.OFSeen{ID: row.ID, Entry: row.matchID})
 		}
 	}
 	if len(seen) == 0 && len(ins) == 0 {
