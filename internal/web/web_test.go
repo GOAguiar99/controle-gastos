@@ -444,6 +444,44 @@ func TestCardsAndStatementImport(t *testing.T) {
 	if !strings.Contains(only, `<span data-filter-count>1</span> de`) || !strings.Contains(only, `<option value="valor" selected>`) {
 		t.Error("server-side category filter not applied")
 	}
+	// without JS a ?cat= link (the chips, the bars, a shared URL) shows the same
+	// view the script builds: the chip on, the other rows hidden, the label and a
+	// way to clear; the search form keeps the category
+	post("/lancamentos", url.Values{"kind": {"expense"}, "date": {"2026-10-21"}, "amount": {"12,50"}, "new_category": {"Mercado"},
+		"payment_method": {"credito"}, "card_id": {"1"}, "description": {"Padaria"}})
+	rowHidden := func(page, cat string) (hidden, found bool) {
+		m := regexp.MustCompile(`id="compra-\d+"( hidden)?\s+data-cat="` + cat + `"`).FindStringSubmatch(page)
+		return m != nil && m[1] != "", m != nil
+	}
+	lazer := string(mustGet(t, client, ts.URL+"/cartoes/1/fatura?mes=2026-11&cat=Lazer"))
+	for _, want := range []string{
+		`<a class="fchip on" href="/cartoes/1/fatura?mes=2026-11&cat=Lazer#compras" data-filter-cat="Lazer" aria-current="true">`,
+		`<a class="fchip" href="/cartoes/1/fatura?mes=2026-11&cat=Mercado#compras" data-filter-cat="Mercado">`,
+		`<a class="fchip" href="/cartoes/1/fatura?mes=2026-11#compras" data-filter-cat="">Todas <small>2</small></a>`,
+		`<input type="hidden" name="cat" value="Lazer" data-filter-select>`,
+		`data-filter-label>Lazer</strong>`, `<span data-filter-count>1</span> de 2`,
+	} {
+		if !strings.Contains(lazer, want) {
+			t.Errorf("?cat= fallback misses %s", want)
+		}
+	}
+	if h, ok := rowHidden(lazer, "Lazer"); !ok || h {
+		t.Error("?cat=Lazer hides the Lazer purchase")
+	}
+	if h, ok := rowHidden(lazer, "Mercado"); !ok || !h {
+		t.Error("?cat=Lazer shows the Mercado purchase")
+	}
+	if regexp.MustCompile(`data-filter-clear[^>]*hidden`).MatchString(lazer) {
+		t.Error("?cat= without a way to clear the filter")
+	}
+	all := string(mustGet(t, client, ts.URL+"/cartoes/1/fatura?mes=2026-11"))
+	if !strings.Contains(all, `data-filter-cat="" aria-current="true">Todas`) || !regexp.MustCompile(`data-filter-clear[^>]*hidden`).MatchString(all) {
+		t.Error("without a filter, Todas is on and there is nothing to clear")
+	}
+	padaria := string(mustGet(t, client, ts.URL+"/cartoes/1/fatura?mes=2026-11&q=padar"))
+	if h, _ := rowHidden(padaria, "Lazer"); !h || !strings.Contains(padaria, `data-filter-label>Todas · “padar”</strong>`) {
+		t.Error("?q= fallback not applied")
+	}
 	// each purchase has a category picker; changing it remembers the merchant
 	if !strings.Contains(f, `action="/lancamentos/`) || !strings.Contains(f, `/categoria"`) {
 		t.Error("statement page without per-purchase category picker")
