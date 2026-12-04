@@ -546,6 +546,9 @@ type ofCand struct {
 	n, total int
 	category string // Pluggy's category, for a first guess
 	card     bool
+	// at: the exact moment of the purchase, when Pluggy tells it (zero =
+	// only the day: a date sent as midnight UTC)
+	at time.Time
 	// iofRefund: a card credit giving back an IOF (a card benefit); it
 	// deletes the IOF it refunds, retroactively, once (ofIOFRefundKey).
 	iofRefund bool
@@ -554,14 +557,16 @@ type ofCand struct {
 func (s *Service) ofCandidate(a OFAccount, t OFTransaction, importFrom time.Time, household []string) ofCand {
 	c := ofCand{ext: ofExternalPrefix + t.ID, category: t.Category}
 	date := ofDate(t.Date, s.loc)
+	c.at = ofMoment(t.Date)
 	credit := strings.EqualFold(a.Type, "CREDIT")
 	c.card = credit
 	if credit && t.CreditCardMetadata != nil {
 		if d := ofDate(t.CreditCardMetadata.PurchaseDate, s.loc); !d.IsZero() {
-			date = d
+			date, c.at = d, ofMoment(t.CreditCardMetadata.PurchaseDate)
 		}
 		if m := t.CreditCardMetadata; m.TotalInstallments > 1 && m.InstallmentNumber > 0 {
 			c.n, c.total = m.InstallmentNumber, m.TotalInstallments
+			c.at = time.Time{} // a parcel is billed on a day, not at the purchase's moment
 			// parcel n is dated n-1 months after the purchase, as the app's own parcels
 			date = addMonths(date, c.n-1)
 		}
@@ -638,6 +643,19 @@ func cmpOr(a, b string) string {
 }
 
 // ofDate reads a Pluggy date (ISO 8601) as the calendar day in loc.
+// ofMoment is the exact moment in v, or zero when v holds only a day (a bare
+// date, or midnight UTC: how Pluggy sends a calendar date).
+func ofMoment(v string) time.Time {
+	t, err := time.Parse(time.RFC3339Nano, v)
+	if err != nil {
+		return time.Time{}
+	}
+	if u := t.UTC(); u.Hour() == 0 && u.Minute() == 0 && u.Second() == 0 && u.Nanosecond() == 0 {
+		return time.Time{}
+	}
+	return t.UTC()
+}
+
 func ofDate(v string, loc *time.Location) time.Time {
 	if v == "" {
 		return time.Time{}
@@ -913,7 +931,7 @@ func (s *Service) decide(cands []ofCand) ([]OFRow, error) {
 			}
 			row := db.TxInput{Kind: rec.Kind, Date: c.tx.Date, Amount: c.tx.Amount, CategoryID: rec.CategoryID, Description: rec.Description,
 				RecurrenceID: rec.ID, OccMonth: e.OccMonth, DebtID: rec.DebtID, Source: SourceOpenFinance,
-				Payment: pay, Fixed: rec.Kind == finance.Expense, ExternalID: c.ext}.Charge(s.cardOf(rec.CardID, pay))
+				Payment: pay, Fixed: rec.Kind == finance.Expense, ExternalID: c.ext, OccurredAt: c.at}.Charge(s.cardOf(rec.CardID, pay))
 			r.Status, r.Category, r.row = OFRecurrence, e.Category, row
 			r.Note = "confirma " + rec.Description + " de " + e.Date.Format("01/2006")
 			r.Description = rec.Description
@@ -929,7 +947,7 @@ func (s *Service) decide(cands []ofCand) ([]OFRow, error) {
 		if err != nil {
 			return nil, err
 		}
-		row.ExternalID = c.ext
+		row.ExternalID, row.OccurredAt = c.ext, c.at
 		if c.total > 0 { // the budget counts a parcelled purchase once, on parcel 1
 			row.InstallmentN, row.InstallmentOf = c.n, c.total
 		}
@@ -958,13 +976,25 @@ const ofSameMerchantWindow = 7
 // parcel, or the same kind and value (credit or not) at most ofWindow days
 // apart — ofSameMerchantWindow for the same merchant. Among several (a R$ 28
 // parking almost every day), the closest date wins, so each one keeps its own
-// twin.
+// twin. When both know the exact moment, it decides alone: the same pizza
+// bought twice 20 minutes apart is two purchases, and the same moment is the
+// same purchase even if the bank changed its id (then also against what an
+// earlier sync imported).
 func ofSameTx(existing []finance.Entry, c ofCand, used, mine map[int64]bool) (finance.Entry, bool) {
 	merchant := firstWord(descKey(ofMerchant(c.tx.Description)))
 	var best finance.Entry
 	bestDays := -1.0
 	for _, e := range existing {
-		if used[e.ID] || mine[e.ID] || e.Projected || e.StatementRest || e.ID == 0 || e.Kind != c.tx.Kind {
+		if used[e.ID] || e.Projected || e.StatementRest || e.ID == 0 || e.Kind != c.tx.Kind {
+			continue
+		}
+		if !c.at.IsZero() && !e.OccurredAt.IsZero() {
+			if e.Amount == c.tx.Amount && ofSameMoment(c.at, e.OccurredAt) {
+				return e, true
+			}
+			continue
+		}
+		if mine[e.ID] {
 			continue
 		}
 		if c.total > 0 {
@@ -986,6 +1016,11 @@ func ofSameTx(existing []finance.Entry, c ofCand, used, mine map[int64]bool) (fi
 		}
 	}
 	return best, bestDays >= 0
+}
+
+// ofSameMoment: the bank's timestamps of one purchase, to the minute.
+func ofSameMoment(a, b time.Time) bool {
+	return a.Truncate(time.Minute).Equal(b.Truncate(time.Minute))
 }
 
 // ofLooseBill finds a whole fatura of this card entered as one expense (no
