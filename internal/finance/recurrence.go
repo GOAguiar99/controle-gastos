@@ -199,6 +199,9 @@ type Entry struct {
 	Currency   string
 	OrigAmount int64
 	FXRate     float64
+	// OccurredAt is the exact moment of the purchase, when the bank told it
+	// (zero = only the day is known).
+	OccurredAt time.Time
 }
 
 // Foreign reports whether the entry was entered in a currency other than BRL.

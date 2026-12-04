@@ -1022,6 +1022,57 @@ func TestOpenFinanceTwinAcrossSyncs(t *testing.T) {
 	}
 }
 
+// The exact moment decides: the same R$ 30 pizza at the same counter twice,
+// 25 minutes apart, is two purchases; the same moment under a new bank id is
+// the purchase already imported. A purchase typed by hand (only the day) is
+// the twin of one of them.
+func TestOpenFinanceExactMoment(t *testing.T) {
+	s := newSvc(t)
+	f := newFakeOF()
+	s.SetOpenFinance(f)
+	f.addItem(s, "item-00000001")
+	f.accounts["item-00000001"] = []OFAccount{{ID: "card", Type: "CREDIT"}}
+	at := func(id, ts string) OFTransaction {
+		tx := ofTx(id, "2026-11-20", "DEBIT", 30, "Pizzaria Bella")
+		tx.Date = ts
+		return tx
+	}
+	f.txs["card"] = []OFTransaction{at("a", "2026-11-20T23:10:00.000Z"), at("b", "2026-11-20T23:35:00.000Z")}
+	if _, err := s.LinkOpenFinance("item-00000001", time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := s.SyncOpenFinance(); err != nil || res.Imported != 2 {
+		t.Fatalf("two pizzas 25 min apart: %+v %v", res, err)
+	}
+	// the bank sends the 23:10 one again under a new id, plus a third pizza
+	f.txs["card"] = append(f.txs["card"], at("a2", "2026-11-20T23:10:00.000Z"), at("c", "2026-11-20T23:55:00.000Z"))
+	if res, err := s.SyncOpenFinance(); err != nil || res.Imported != 1 || res.Items[0].Duplicates != 1 {
+		t.Fatalf("same moment, new id: %+v %v", res, err)
+	}
+	txs, err := s.st.AllTransactions()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var moments []string
+	for _, e := range txs {
+		moments = append(moments, e.OccurredAt.UTC().Format("15:04"))
+	}
+	if strings.Join(moments, ",") != "23:10,23:35,23:55" {
+		t.Fatalf("saved: %v", moments)
+	}
+
+	// a pizza typed by hand on the 21st (no time) is the twin of one bank
+	// pizza; the other is new
+	if _, err := s.AddTx(TxIn{Kind: finance.Expense, Date: d("2026-11-21"), Amount: 3000, Category: CategoryRef{Name: "Alimentação"}, Description: "Pizzaria Bella", Payment: finance.Credit}); err != nil {
+		t.Fatal(err)
+	}
+	day := func(id, ts string) OFTransaction { tx := at(id, ts); tx.Date = ts; return tx }
+	f.txs["card"] = append(f.txs["card"], day("d", "2026-11-21T22:00:00.000Z"), day("e", "2026-11-21T22:20:00.000Z"))
+	if res, err := s.SyncOpenFinance(); err != nil || res.Imported != 1 || res.Items[0].Duplicates != 1 {
+		t.Fatalf("hand-typed twin: %+v %v", res, err)
+	}
+}
+
 // Pluggy sends a calendar date as midnight UTC: it is that day, not 21h of
 // the day before in São Paulo (a purchase on the closing day would move to
 // the previous fatura). A real time still counts in local time.
@@ -1038,6 +1089,11 @@ func TestOFDateMidnightUTC(t *testing.T) {
 	} {
 		if got := ofDate(in, sp).Format("2006-01-02"); got != want {
 			t.Errorf("%s: %s, want %s", in, got, want)
+		}
+	}
+	for in, want := range map[string]bool{"2026-12-02T00:00:00.000Z": false, "2026-12-02": false, "2026-12-02T14:30:00.000Z": true} {
+		if got := !ofMoment(in).IsZero(); got != want {
+			t.Errorf("ofMoment %s: %v, want %v", in, got, want)
 		}
 	}
 }
