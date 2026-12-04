@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"controle-gastos/internal/app"
 	"controle-gastos/internal/finance"
 )
 
@@ -15,42 +16,25 @@ func exp(date, cat string, cents int64) finance.Entry {
 func TestCategoryHistory(t *testing.T) {
 	nov, _ := finance.ParseMonth("2026-11")
 	es := []finance.Entry{
-		exp("2026-07-10", "Mercado", 90000), // 4 months before: out of the window
-		exp("2026-09-10", "Mercado", 60000),
-		exp("2026-10-10", "Mercado", 90000),
-		exp("2026-10-12", "Viagem", 300000), // one month only: not a habit
 		exp("2026-11-05", "Mercado", 80000),
 		exp("2026-11-06", "Viagem", 10000),
+		exp("2026-11-20", "Mercado", 40000),
 	}
-	cats := byCategory(filter(es, func(e finance.Entry) bool { return e.Month() == nov }))
+	// the averages come from app.MonthCategories (the same as Gastos)
+	cm := app.CategoryMonth{Cats: []app.MonthCategory{{Name: "Mercado", Avg: 75000}, {Name: "Viagem"}}}
+	cats := byCategory(es)
 
 	// the current month: usual value, no delta (a partial month is always "below")
-	withHistory(cats, es, nov, nov)
+	withHistory(cats, cm, nov, nov)
 	if cats[0].Name != "Mercado" || cats[0].Avg != 75000 || cats[0].Delta != 0 || cats[0].Notable() {
 		t.Fatalf("current: %+v", cats[0])
 	}
 	if cats[1].Avg != 0 {
-		t.Fatalf("one-off: %+v", cats[1])
+		t.Fatalf("no history: %+v", cats[1])
 	}
-	// a single month of history is not a usual value
-	single := byCategory(filter(es, func(e finance.Entry) bool { return e.Month() == nov }))
-	withHistory(single, es[:2], nov, nov) // July (out of the window) and September
-	if single[0].Avg != 0 {
-		t.Fatalf("one month of history: %+v", single[0])
-	}
-
-	// the average counts only months with spending: nothing in August,
-	// before the wallet had data, so Mercado's usual is (600 + 900) / 2
-
-	// a closed month: Mercado is 6.7% above its usual, not worth flagging
-	cats = byCategory(filter(es, func(e finance.Entry) bool { return e.Month() == nov }))
-	withHistory(cats, es, nov, nov.Add(1))
-	if cats[0].Notable() || cats[0].Delta < .06 || cats[0].Delta > .07 {
-		t.Fatalf("closed, usual: %+v", cats[0])
-	}
-	es = append(es, exp("2026-11-20", "Mercado", 40000)) // R$ 1.200: 60% above
-	cats = byCategory(filter(es, func(e finance.Entry) bool { return e.Month() == nov }))
-	withHistory(cats, es, nov, nov.Add(1))
+	// a closed month: R$ 1.200 against R$ 750 is 60% above
+	cats = byCategory(es)
+	withHistory(cats, cm, nov, nov.Add(1))
 	if !cats[0].Notable() || cats[0].Delta < .59 || cats[0].Delta > .61 {
 		t.Fatalf("closed: %+v", cats[0])
 	}

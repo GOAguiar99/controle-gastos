@@ -121,11 +121,11 @@
     <ul class="bars cats">
       {{range .ExpCats}}
       <li><span class="bar-label">{{.Name}}</span>
-        <span class="bar"{{if .Avg}} title="Média de {{$.CatAvgFrom.Label}} a {{$.CatAvgTo.Label}}: {{brl .Avg}}"{{end}}><span class="b-{{.Bucket}}" style="width: {{barPct .Total $.CatMax}}%"></span>{{if .Avg}}<i class="avg-tick" style="left: {{barPct .Avg $.CatMax}}%"></i>{{end}}</span>
+        <span class="bar"{{if .Avg}} title="Média de {{$.CatAvg.AvgFrom.Label}} a {{$.CatAvg.AvgTo.Label}}: {{brl .Avg}}"{{end}}><span class="b-{{.Bucket}}" style="width: {{barPct .Total $.CatMax}}%"></span>{{if .Avg}}<i class="avg-tick" style="left: {{barPct .Avg $.CatMax}}%"></i>{{end}}</span>
         <span class="num">{{brl .Total}}{{if .Notable}} <small class="cat-delta {{if gt .Delta 0.0}}up">↑{{else}}down">↓{{end}} {{pct .DeltaAbs}}</small>{{end}}</span></li>
       {{end}}
     </ul>
-    <p class="hint cats-legend"><i class="avg-tick inline" aria-hidden="true"></i> média de {{.CatAvgFrom.Label}} a {{.CatAvgTo.Label}}</p>
+    {{with .CatAvg}}{{if .AvgMonths}}<p class="hint cats-legend"><i class="avg-tick inline" aria-hidden="true"></i> média 6m: média mensal de {{.AvgFrom.Label}} a {{.AvgTo.Label}}{{if lt .AvgMonths 6}} ({{.AvgMonths}} meses com lançamentos){{end}}</p>{{end}}{{end}}
     {{else}}<p class="empty">Nenhum gasto neste mês.</p>{{end}}
   </article>
 </section>
