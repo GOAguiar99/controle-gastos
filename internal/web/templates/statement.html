@@ -59,21 +59,24 @@
     <summary class="card-head"><h2>Todas as compras ({{len $v.Items}})</h2></summary>
     <form method="get" action="{{$.Base}}" class="purchase-filter" data-purchase-filter>
       <input type="hidden" name="mes" value="{{$v.Month}}">
-      <input type="search" name="q" value="{{$.F.Q}}" placeholder="Buscar compra ou categoria…" aria-label="Buscar compra" data-filter-q>
-      <select name="cat" aria-label="Categoria" data-filter-select>
-        <option value="">Todas as categorias</option>
-        {{range $v.ByCategory}}{{if .Count}}<option value="{{.Name}}" {{if eq .Name $.F.Cat}}selected{{end}}>{{.Name}} ({{.Count}})</option>{{end}}{{end}}
-      </select>
-      <select name="ordem" aria-label="Ordenar" data-filter-order>
-        <option value="data" {{if eq $.F.Order "data"}}selected{{end}}>Mais recentes</option>
-        <option value="valor" {{if eq $.F.Order "valor"}}selected{{end}}>Maior valor</option>
-        <option value="categoria" {{if eq $.F.Order "categoria"}}selected{{end}}>Por categoria</option>
-      </select>
-      <noscript><button class="btn small">Filtrar</button></noscript>
-      <span class="filter-summary" aria-live="polite"><span data-filter-count>{{$.Shown}}</span> de {{len $v.Items}} · <strong data-filter-total>{{brl $.ShownTotal}}</strong>
-        <a class="link" href="{{$.Base}}#compras" data-filter-clear{{if not (or $.F.Cat $.F.Q)}} hidden{{end}}>limpar</a></span>
+      <input type="hidden" name="cat" value="{{$.F.Cat}}" data-filter-select>
+      <div class="filter-row">
+        <input type="search" name="q" value="{{$.F.Q}}" placeholder="Buscar compra ou categoria…" aria-label="Buscar compra" data-filter-q>
+        <select name="ordem" aria-label="Ordenar" data-filter-order>
+          <option value="data" {{if eq $.F.Order "data"}}selected{{end}}>Mais recentes</option>
+          <option value="valor" {{if eq $.F.Order "valor"}}selected{{end}}>Maior valor</option>
+          <option value="categoria" {{if eq $.F.Order "categoria"}}selected{{end}}>Por categoria</option>
+        </select>
+        <noscript><button class="btn small">Buscar</button></noscript>
+      </div>
+      <nav class="filter-chips" aria-label="Filtrar por categoria">
+        <a class="fchip{{if not $.F.Cat}} on{{end}}" href="{{$.Base}}#compras" data-filter-cat=""{{if not $.F.Cat}} aria-current="true"{{end}}>Todas <small>{{len $v.Items}}</small></a>
+        {{range $v.ByCategory}}{{if .Count}}<a class="fchip{{if eq .Name $.F.Cat}} on{{end}}" href="{{$.Base}}&cat={{.Name}}#compras" data-filter-cat="{{.Name}}"{{if eq .Name $.F.Cat}} aria-current="true"{{end}}>{{.Name}} <small>{{.Count}}</small></a>{{end}}{{end}}
+      </nav>
+      <p class="filter-summary" aria-live="polite"><strong class="filter-label" data-filter-label>{{if $.F.Cat}}{{$.F.Cat}}{{else}}Todas{{end}}{{if $.F.Q}} · “{{$.F.Q}}”{{end}}</strong>
+        <span><span data-filter-count>{{$.Shown}}</span> de {{len $v.Items}} · <strong data-filter-total>{{brl $.ShownTotal}}</strong></span>
+        <a class="btn small ghost filter-clear" href="{{$.Base}}#compras" data-filter-clear{{if not (or $.F.Cat $.F.Q)}} hidden{{end}} title="Limpar filtro">✕ Limpar</a></p>
     </form>
-    <p class="hint">Troque a categoria de uma compra e o app aprende: as outras compras iguais que estavam na categoria antiga mudam junto, e as próximas desse estabelecimento já chegam na nova. As memórias ficam em <a class="link" href="/perfil/preferencias#memorias">Preferências</a>.</p>
     <ul class="entries" data-purchases>
       {{range $.Rows}}
       <li class="entry {{if .Projected}}projected{{end}}" id="compra-{{.ID}}"{{if .Hidden}} hidden{{end}}
@@ -97,6 +100,7 @@
       {{end}}
     </ul>
     <p class="empty" data-filter-empty{{if $.Shown}} hidden{{end}}>Nenhuma compra com esse filtro.</p>
+    <p class="hint">Troque a categoria de uma compra e o app aprende: as outras compras iguais que estavam na categoria antiga mudam junto, e as próximas desse estabelecimento já chegam na nova. As memórias ficam em <a class="link" href="/perfil/preferencias#memorias">Preferências</a>.</p>
     </details>
     {{else}}<div class="card-head"><h2>Compras desta fatura</h2></div><p class="empty">Nenhuma compra lançada nesta fatura.</p>{{end}}
   </article>
@@ -119,5 +123,6 @@
     </article>
   </div>
 </section>
+<a class="to-top" href="#" data-to-top hidden aria-label="Voltar ao topo">↑ Topo</a>
 <script src="{{asset "statement.js"}}" defer></script>
 {{end}}

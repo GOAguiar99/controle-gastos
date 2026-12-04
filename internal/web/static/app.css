@@ -984,12 +984,31 @@ form:has(select[data-loan-system] option[value=none]:checked) .loan-fields { dis
 .cat-pick { display: inline-flex; vertical-align: middle; }
 .cat-pick select { padding: 2px 6px; font-size: .8rem; min-width: 0; width: auto; }
 
-/* fatura: filter bar stays under the top bar while scrolling the purchases */
-.purchase-filter { position: sticky; top: 56px; z-index: 5; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
-  background: var(--surface); padding: 10px 0; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
-.purchase-filter input[type="search"] { flex: 1 1 180px; min-width: 0; }
-.purchase-filter select { width: auto; }
-.filter-summary { margin-left: auto; font-size: .85rem; color: var(--muted); white-space: nowrap; }
+/* fatura: filter bar stays under the top bar while scrolling the purchases
+   (--sticky-top is the top bar height, set by statement.js) */
+.purchase-filter { position: sticky; top: var(--sticky-top, 56px); z-index: 5; display: flex; flex-direction: column; gap: 8px;
+  background: var(--surface); padding: 10px 0; margin: 0 0 4px; border-bottom: 1px solid var(--line); }
+.filter-row { display: flex; gap: 8px; align-items: center; }
+.filter-row input[type="search"] { flex: 1 1 auto; min-width: 0; }
+.filter-row select { width: auto; flex: 0 0 auto; }
+.filter-chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 1px 0;
+  -webkit-mask-image: linear-gradient(to right, #000 92%, transparent); mask-image: linear-gradient(to right, #000 92%, transparent); }
+.filter-chips::-webkit-scrollbar { display: none; }
+.fchip { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 4px 12px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--soft); color: var(--text); text-decoration: none; font-size: .85rem; white-space: nowrap; }
+.fchip small { color: var(--muted); }
+.fchip:hover { border-color: var(--card); }
+.fchip.on { background: var(--card); border-color: var(--card); color: #fff; font-weight: 600; }
+.fchip.on small { color: rgba(255, 255, 255, .85); }
+.filter-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0; font-size: .85rem; color: var(--muted); }
+.filter-label { color: var(--text); }
+.filter-clear { margin-left: auto; min-height: 26px; padding: 2px 8px; }
+#compras { scroll-margin-top: calc(var(--sticky-top, 56px) + 8px); }
+.to-top { position: fixed; right: 16px; bottom: 16px; z-index: 20; padding: 8px 14px; border-radius: 999px;
+  background: var(--card); color: #fff; text-decoration: none; font-size: .85rem; font-weight: 600; box-shadow: 0 4px 14px rgba(0, 0, 0, .25); }
+.to-top[hidden] { display: none; }
+.cat-pick { max-width: 100%; }
+.cat-pick select { max-width: 100%; text-overflow: ellipsis; }
 .bar-filter { display: contents; color: inherit; text-decoration: none; cursor: pointer; }
 .bars li:has(.bar-filter):hover .bar-label, .bar-filter.on .bar-label { color: var(--card); font-weight: 600; }
 .bars li:has(.bar-filter.on) .bar { outline: 2px solid var(--card); outline-offset: 1px; }
