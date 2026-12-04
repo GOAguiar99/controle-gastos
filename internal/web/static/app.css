@@ -1240,3 +1240,8 @@ dialog.dlg h2 { margin: 0 0 8px; font-size: 1.1rem; }
 .nw-table td.num { white-space: nowrap; }
 .head-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 @media (max-width: 640px) { .head-actions { width: 100%; } .head-actions .analysis-btn { flex: 1; justify-content: center; } }
+
+/* Investimentos: what the crypto "Atualizar" click did, on the button */
+[data-live-refresh] .btn.is-busy { opacity: .7; cursor: progress; }
+[data-live-refresh] .btn.is-done { color: var(--income); border-color: currentColor; }
+[data-live-refresh] .btn.is-error { color: var(--expense); border-color: currentColor; }

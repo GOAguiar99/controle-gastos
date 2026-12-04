@@ -24,25 +24,77 @@
     });
   }
 
+  // button is the cripto "Atualizar" button (the block is replaced on swap,
+  // so it is looked up each time).
+  const button = () => document.querySelector('[data-live-refresh] button');
+  let queued = false; // a click while an automatic refresh runs: force after it
+
+  // feedback shows on the button itself what the click did: the status line
+  // at the top of the page is out of sight when the card is.
+  function feedback(state, msg) {
+    const b = button();
+    if (!b) return;
+    b.dataset.label = b.dataset.label || b.textContent;
+    b.classList.remove('is-busy', 'is-done', 'is-error');
+    const note = b.form.parentElement.querySelector('.bn-refresh-msg');
+    if (note) note.remove();
+    if (state === 'busy') {
+      b.disabled = true;
+      b.classList.add('is-busy');
+      b.textContent = 'Atualizando…';
+      return;
+    }
+    b.disabled = false;
+    if (state === 'done') {
+      b.classList.add('is-done');
+      b.textContent = 'Atualizado ✓';
+      setTimeout(() => { const c = button(); if (c && c.classList.contains('is-done')) { c.classList.remove('is-done'); c.textContent = c.dataset.label || 'Atualizar'; } }, 2500);
+    } else if (state === 'error') {
+      b.classList.add('is-error');
+      b.textContent = 'Tentar de novo';
+      const p = document.createElement('p');
+      p.className = 'of-alert bn-refresh-msg';
+      p.setAttribute('role', 'alert');
+      p.textContent = msg;
+      b.form.parentElement.after(p);
+    } else {
+      b.textContent = b.dataset.label;
+    }
+  }
+
   async function refresh(force) {
-    if (busy) return;
+    if (busy) {
+      if (force) { queued = true; feedback('busy'); }
+      return;
+    }
     busy = true;
+    if (force) feedback('busy');
     say('Atualizando…');
+    let err = '';
     try {
       const body = new URLSearchParams({ force: force ? '1' : '0' });
       const res = await fetch('/investimentos/atualizar', { method: 'POST', body, credentials: 'same-origin' });
       if (!res.ok) throw new Error((await res.text()).trim() || 'erro ao atualizar');
       const out = await res.json();
-      if (out.changed || out.error) {
+      // a forced refresh always rereads the page: "Atualizado há…" moves
+      // even when no value changed
+      if (force || out.changed || out.error) {
         const page = await fetch(location.pathname, { credentials: 'same-origin', cache: 'no-store' });
         if (page.ok) swap(await page.text());
       }
-      say(out.error || 'Atualizado agora.');
+      err = out.error || '';
+      say(err || 'Atualizado agora.');
     } catch (e) {
-      say('Não atualizou: ' + (e.message || 'sem conexão') + '. Os valores mostrados são os últimos guardados.');
+      err = 'Não atualizou: ' + (e.message || 'sem conexão') + '. Os valores mostrados são os últimos guardados.';
+      say(err);
     } finally {
       busy = false;
     }
+    if (queued) {
+      queued = false;
+      return refresh(true);
+    }
+    if (force) feedback(err ? 'error' : 'done', err);
   }
 
   document.addEventListener('submit', (ev) => {
