@@ -54,6 +54,16 @@ func TestGastosByCategory(t *testing.T) {
 			t.Errorf("filtered page misses %q", want)
 		}
 	}
+	// the home page marks the same average (one rule for every screen)
+	home := string(mustGet(t, client, ts.URL+"/?mes=2026-11"))
+	for _, want := range []string{`title="Média de mai/2026 a out/2026: `, `média 6m: média mensal de mai/2026 a out/2026 (2 meses com lançamentos)`} {
+		if !strings.Contains(home, want) {
+			t.Errorf("Início misses %q", want)
+		}
+	}
+	if i := strings.Index(home, `title="Média de mai/2026 a out/2026: `); i >= 0 && !strings.Contains(home[i:i+120], "200,00") {
+		t.Errorf("Início average: %s", home[i:i+120])
+	}
 	// the Análise tab shows the same bars
 	if an := string(mustGet(t, client, ts.URL+"/gastos?mes=2026-11&ver=analise")); !strings.Contains(an, `média 6m <span class="money"><span>R$ 200,00`) {
 		t.Error("análise misses the average")

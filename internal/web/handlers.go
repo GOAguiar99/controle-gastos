@@ -44,42 +44,21 @@ func (c catTotal) Notable() bool { return c.DeltaAbs() >= catDeltaMin }
 
 func (c catTotal) DeltaAbs() float64 { return max(c.Delta, -c.Delta) }
 
-// catAvgMonths is how many months before the one on screen make a category's usual value.
-const catAvgMonths = 3
-
 // topCats is how many categories the home page lists before "Outras".
 const topCats = 8
 
-// withHistory sets each category's usual value: its average over the months
-// with spending among the catAvgMonths before sel (months before the wallet
-// had data don't count as zero), when it shows up in most of them. The delta
-// is only meaningful for a closed month (a partial one is always "below").
-func withHistory(cats []catTotal, es []finance.Entry, sel, cur finance.Month) {
-	sums := map[string]int64{}
-	seen := map[string]map[finance.Month]bool{}
-	months := map[finance.Month]bool{}
-	for _, e := range es {
-		m := e.Month()
-		if e.Kind != finance.Expense || e.Projected || m < sel.Add(-catAvgMonths) || m >= sel || m >= cur {
-			continue
-		}
-		months[m] = true
-		sums[e.Category] += e.Amount
-		if seen[e.Category] == nil {
-			seen[e.Category] = map[finance.Month]bool{}
-		}
-		seen[e.Category][m] = true
-	}
-	n := len(months)
-	if n < 2 { // one month is not a usual value
-		return
+// withHistory sets each category's usual value: the same average as Gastos,
+// the MCP and the forecast (app.MonthCategories: the closed months before).
+// The delta is only meaningful for a closed month (a partial one is always
+// "below").
+func withHistory(cats []catTotal, cm app.CategoryMonth, sel, cur finance.Month) {
+	avg := map[string]int64{}
+	for _, c := range cm.Cats {
+		avg[c.Name] = c.Avg
 	}
 	for i := range cats {
 		c := &cats[i]
-		if len(seen[c.Name])*2 <= n { // a one-off, not a habit
-			continue
-		}
-		c.Avg = sums[c.Name] / int64(n)
+		c.Avg = avg[c.Name]
 		if sel < cur && c.Avg > 0 {
 			c.Delta = float64(c.Total-c.Avg) / float64(c.Avg)
 		}
@@ -207,7 +186,12 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 
 	monthEntries := filter(o.Entries, func(e finance.Entry) bool { return e.Month() == sel })
 	expCats := byCategory(filter(monthEntries, func(e finance.Entry) bool { return e.Kind == finance.Expense }))
-	withHistory(expCats, o.Entries, sel, cur)
+	catMonth, err := svcOf(r).MonthCategories(finance.Expense, sel)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	withHistory(expCats, catMonth, sel, cur)
 	expCats = topCategories(expCats, topCats)
 	var projectedCount int
 	for _, e := range monthEntries {
@@ -283,7 +267,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		"Today": today, "Sum": selSum, "HasCards": svcOf(r).CardsEnabled(), "Snap": o.Snapshot, "Flow": flow, "Cash": o.Cash,
 		"FlowRows": rows, "PastTot": pastTot, "NextTot": nextTot,
 		"PastN": len(pastRows), "NextN": len(nextRows),
-		"ExpCats": expCats, "CatMax": catMax(expCats), "CatAvgFrom": sel.Add(-catAvgMonths), "CatAvgTo": sel.Add(-1), "CatClosed": sel < cur, "ProjectedCount": projectedCount, "Chart": cd,
+		"ExpCats": expCats, "CatMax": catMax(expCats), "CatAvg": catMonth, "CatClosed": sel < cur, "ProjectedCount": projectedCount, "Chart": cd,
 		"Fc": o.Forecast, "FcEnd": fcEnd(o.Forecast), "NonCash": nonCash, "Patrimony": flow.Current + nonCash,
 	})
 }
