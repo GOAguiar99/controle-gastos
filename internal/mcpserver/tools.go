@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"cmp"
 	"context"
+	"math"
 	"strconv"
 	"time"
 
@@ -43,7 +44,7 @@ func (t *tools) register(s *mcp.Server) {
 		Description: "Previsão de gastos: média mensal do gasto do dia a dia (tudo que não é conta fixa/recorrência nem pagamento de dívida) nos últimos 6 meses fechados, os meses usados com o valor de cada um, se está ligada e onde o caixa chega mantendo essa média (menor saldo, primeira data negativa e saldo no fim)."},
 		t.getForecast)
 	addTool(s, &mcp.Tool{Name: "category_report", Annotations: readOnly,
-		Description: "Totais por categoria e por ano (realizado/previsto) desde o primeiro lançamento até o próximo ano, mais a composição do mês, do ano e do histórico até hoje."},
+		Description: "Totais por categoria e por ano (realizado/previsto) desde o primeiro lançamento até o próximo ano, mais a composição do mês, do ano e do histórico até hoje. month_categories traz o mês pedido por categoria como a página Gastos/Receitas: quantos lançamentos, valor, % do total do mês e a média mensal dos 6 meses fechados antes (avg_6m), para ver se o mês está acima ou abaixo do normal. Compra no cartão conta no mês em que a fatura vence."},
 		t.categoryReport)
 	addTool(s, &mcp.Tool{Name: "get_currency", Annotations: readOnly,
 		Description: "Moeda de exibição da carteira (e a cotação usada para mostrar os valores) e as moedas aceitas. Com currency (e date), a cotação PTAX de venda do Banco Central naquele dia ou no último dia útil antes dele."},
@@ -456,13 +457,45 @@ type reportPeriod struct {
 }
 
 type reportOut struct {
-	Categories []string       `json:"categories" jsonschema:"categorias em ordem de total; as menores somadas em Outras"`
-	Years      []reportYear   `json:"years"`
-	Periods    []reportPeriod `json:"composition"`
+	Categories []string           `json:"categories" jsonschema:"categorias em ordem de total; as menores somadas em Outras"`
+	Years      []reportYear       `json:"years"`
+	Periods    []reportPeriod     `json:"composition"`
+	Month      monthCategoriesOut `json:"month_categories" jsonschema:"o mês pedido por categoria, todas (sem juntar em Outras), como a página Receitas/Gastos mostra"`
+}
+
+type monthCategoriesOut struct {
+	Month      string             `json:"month"`
+	Total      moneyOut           `json:"total"`
+	AvgFrom    string             `json:"avg_from" jsonschema:"primeiro mês da média (AAAA-MM)"`
+	AvgTo      string             `json:"avg_to" jsonschema:"último mês da média (AAAA-MM): o mês fechado antes do pedido, ou antes do atual para um mês futuro"`
+	AvgMonths  int                `json:"avg_months" jsonschema:"meses com lançamentos na janela, pelos quais a média divide; 0 = histórico insuficiente (menos de 2)"`
+	Categories []monthCategoryOut `json:"categories"`
+}
+
+type monthCategoryOut struct {
+	Category string    `json:"category"`
+	Count    int       `json:"count" jsonschema:"lançamentos no mês"`
+	Amount   moneyOut  `json:"amount"`
+	Pct      float64   `json:"pct" jsonschema:"% do total do mês (0–100)"`
+	Avg6m    *moneyOut `json:"avg_6m,omitempty" jsonschema:"média mensal da categoria nos 6 meses fechados antes do mês (avg_from–avg_to), sem previstos não confirmados"`
+	AboveAvg bool      `json:"above_avg,omitempty" jsonschema:"o mês passou da média"`
+}
+
+func monthCategoriesOf(c app.CategoryMonth) monthCategoriesOut {
+	out := monthCategoriesOut{Month: c.Month.String(), Total: money(c.Total), AvgFrom: c.AvgFrom.String(), AvgTo: c.AvgTo.String(),
+		AvgMonths: c.AvgMonths, Categories: []monthCategoryOut{}}
+	for _, x := range c.Cats {
+		o := monthCategoryOut{Category: x.Name, Count: x.Count, Amount: money(x.Total), Pct: math.Round(x.Pct*1000) / 10, AboveAvg: x.Above()}
+		if x.Avg > 0 {
+			o.Avg6m = ptr(money(x.Avg))
+		}
+		out.Categories = append(out.Categories, o)
+	}
+	return out
 }
 
 func (t *tools) categoryReport(ctx context.Context, _ *mcp.CallToolRequest, in reportIn) (*mcp.CallToolResult, reportOut, error) {
-	out := reportOut{Categories: []string{}, Years: []reportYear{}, Periods: []reportPeriod{}}
+	out := reportOut{Categories: []string{}, Years: []reportYear{}, Periods: []reportPeriod{}, Month: monthCategoriesOut{Categories: []monthCategoryOut{}}}
 	k, err := app.ParseKind(in.Kind)
 	if err != nil {
 		return nil, out, err
@@ -492,6 +525,11 @@ func (t *tools) categoryReport(ctx context.Context, _ *mcp.CallToolRequest, in r
 	for _, p := range c.Periods {
 		out.Periods = append(out.Periods, reportPeriod{Label: p.Label, Total: p.Total, ByCategory: byCat(func(i int) float64 { return p.Values[i] })})
 	}
+	mc, err := t.svcFor(ctx).MonthCategories(k, m)
+	if err != nil {
+		return nil, out, toolErr(err)
+	}
+	out.Month = monthCategoriesOf(mc)
 	return nil, out, nil
 }
 
