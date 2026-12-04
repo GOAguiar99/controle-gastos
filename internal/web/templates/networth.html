@@ -1,0 +1,54 @@
+{{define "content"}}
+{{$h := .H}}
+<div class="page-head">
+  <div>
+    <h1>Análise do patrimônio</h1>
+    <p class="muted">Como o caixa, a cripto e os outros bens evoluíram {{if eq $h.Period "total"}}desde o começo{{else}}no {{$h.PeriodLabel}}{{end}}.</p>
+  </div>
+  <a class="btn analysis-btn on" href="/investimentos" aria-current="page"><span aria-hidden="true">✕</span> Fechar análise</a>
+</div>
+
+<nav class="seg seg-links" aria-label="Período">
+  {{range .Periods}}<a href="/investimentos?ver=analise&amp;periodo={{index . 0}}" {{if eq (index . 0) $h.Period}}class="on" aria-current="true"{{end}}>{{index . 1}}</a>{{end}}
+</nav>
+
+<section class="kpis kpis-3 nw-kpis">
+  <article class="kpi"><span class="kpi-label">Patrimônio hoje</span><strong class="kpi-value">{{brl .Last.Total}}</strong>
+    <span class="kpi-sub">era {{brl .First.Total}} em {{.First.Label}}</span></article>
+  <article class="kpi"><span class="kpi-label">Variação no período</span><strong class="kpi-value {{if neg $h.Change}}negc{{else}}pos{{end}}">{{signed $h.Change}}</strong>
+    {{if $h.ChangePct}}<span class="kpi-sub">{{gainPct $h.ChangePct}}</span>{{end}}</article>
+  <article class="kpi"><span class="kpi-label">Caixa</span><strong class="kpi-value {{if neg $h.CashChange}}negc{{else}}pos{{end}}">{{signed $h.CashChange}}</strong>
+    <span class="kpi-sub">hoje {{brl .Last.Cash}}</span></article>
+  {{if $h.HasCrypto}}<article class="kpi"><span class="kpi-label">Cripto</span><strong class="kpi-value {{if neg $h.CryptoChange}}negc{{else}}pos{{end}}">{{signed $h.CryptoChange}}</strong>
+    <span class="kpi-sub">hoje {{brl .Last.Crypto}}</span></article>{{end}}
+  <article class="kpi"><span class="kpi-label">Outros bens</span><strong class="kpi-value {{if neg $h.AssetsChange}}negc{{else}}pos{{end}}">{{signed $h.AssetsChange}}</strong>
+    <span class="kpi-sub">hoje {{brl .Last.Assets}}</span></article>
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>Evolução</h2><span class="muted">{{if or (eq $h.Period "1m") (eq $h.Period "3m")}}{{if eq $h.Period "1m"}}um ponto por dia{{else}}um ponto por semana{{end}}{{else}}fim de cada mês{{end}}</span></div>
+  <div class="chart tall"><canvas id="chartNetWorth" aria-label="Patrimônio por parte ao longo do período"></canvas></div>
+  <p class="hint">O caixa é refeito pelos saldos informados e pelos lançamentos. {{if $h.HasCrypto}}A cripto só tem histórico desde {{if isZeroTime $h.CryptoSince}}hoje{{else}}{{dmy $h.CryptoSince}}{{end}}, quando o app passou a guardar o valor de cada dia; antes disso fica de fora. {{end}}Os bens são estimados pela valorização anual a partir da data informada.</p>
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>Ponto a ponto</h2><span class="muted">do mais recente para o mais antigo</span></div>
+  <div class="table-scroll"><table class="grid compact nw-table">
+    <thead><tr><th>Data</th><th class="num">Caixa</th>{{if $h.HasCrypto}}<th class="num">Cripto</th>{{end}}<th class="num">Bens</th><th class="num">Patrimônio</th><th class="num">Variação</th></tr></thead>
+    <tbody>{{range .Rows}}<tr>
+      <td>{{.Label}}</td>
+      <td class="num {{if neg .Cash}}negc{{end}}">{{brl .Cash}}</td>
+      {{if $h.HasCrypto}}<td class="num">{{if .CryptoKnown}}{{brl .Crypto}}{{else}}<span class="muted">—</span>{{end}}</td>{{end}}
+      <td class="num">{{brl .Assets}}</td>
+      <td class="num"><strong>{{brl .Total}}</strong></td>
+      <td class="num">{{if .HasDelta}}<span class="{{if neg .Delta}}negc{{else}}pos{{end}}">{{signed .Delta}}</span>{{else}}<span class="muted">—</span>{{end}}</td>
+    </tr>{{end}}</tbody>
+  </table></div>
+</section>
+<script type="application/json" id="nw-data">{{json .Chart}}</script>
+{{end}}
+
+{{define "scripts"}}
+<script src="{{asset "chart.umd.min.js"}}" defer></script>
+<script src="{{asset "networth.js"}}" defer></script>
+{{end}}

@@ -92,7 +92,7 @@ func New(ctx context.Context, a *app.App, cfg Config, mcp http.Handler) (*Server
 		}
 		s.google = g
 	}
-	pages := []string{"dashboard", "list", "recurrences", "debts", "profile", "edit_tx", "login", "privacy", "terms", "pending", "admin", "guide", "cards", "statement", "trust", "investments"}
+	pages := []string{"dashboard", "list", "recurrences", "debts", "profile", "edit_tx", "login", "privacy", "terms", "pending", "admin", "guide", "cards", "statement", "trust", "investments", "networth"}
 	for _, p := range pages {
 		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/partials.html", "templates/"+p+".html")
 		if err != nil {
@@ -317,7 +317,7 @@ func sectionOf(name string, income bool) string {
 		return "inicio"
 	case "debts":
 		return "dividas"
-	case "investments":
+	case "investments", "networth":
 		return "investimentos"
 	case "list", "recurrences", "edit_tx":
 		if income {

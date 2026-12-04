@@ -237,5 +237,5 @@ func (s *Service) RepriceBinance() (BinanceInfo, error) {
 		return binanceInfo(a), err
 	}
 	a.Holdings, a.TotalCents, a.PricedAt = h, total, now
-	return binanceInfo(a), nil
+	return binanceInfo(a), s.st.RecordCryptoDay(s.Today())
 }

@@ -42,7 +42,7 @@ func TestParityToolAnnotations(t *testing.T) {
 		"import_open_finance": "write", "set_open_finance_bank": "idempotent", "set_open_finance_household": "idempotent",
 		"list_categories": "readOnly", "add_category": "idempotent", "rename_category": "idempotent",
 		"delete_category": "destructive", "set_category_budget": "idempotent", "forget_category": "destructive",
-		"get_budget": "readOnly", "set_budget": "idempotent",
+		"get_budget": "readOnly", "set_budget": "idempotent", "get_networth_history": "readOnly",
 	}
 	for name, w := range want {
 		if got, ok := kind[name]; !ok {

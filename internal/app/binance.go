@@ -235,7 +235,7 @@ func (s *Service) RefreshBinance() (BinanceInfo, error) {
 	if err := s.refreshInvested(c, &a); err != nil {
 		return binanceInfo(a), err
 	}
-	return binanceInfo(a), nil
+	return binanceInfo(a), s.st.RecordCryptoDay(s.Today())
 }
 
 // binanceHistoryEvery is how often the fiat history is read again: it is
@@ -308,7 +308,10 @@ func (s *Service) SetCryptoAdjustment(cents int64) (BinanceInfo, error) {
 		return BinanceInfo{}, err
 	}
 	a.AdjustCents = cents
-	return binanceInfo(a), nil
+	if a.SyncedAt.IsZero() {
+		return binanceInfo(a), nil
+	}
+	return binanceInfo(a), s.st.RecordCryptoDay(s.Today())
 }
 
 // binanceFail records the error of a refresh and returns it.

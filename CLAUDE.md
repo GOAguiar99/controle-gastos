@@ -137,7 +137,10 @@ link and every investment/Binance operation are gone (`requireInvestments`); `De
 stored secret can always be removed, and saved data stays. On, it is the net worth: "Caixa hoje" (daily liquidity, the
 only part in the cash flow), the crypto and other `assets` valued by hand on a date with an annual appreciation
 (`finance.AppreciatedValue`). The home "Caixa hoje" links there and shows the total. `get_investments`/`save_asset`/
-`delete_asset` on MCP. Tests use a fake `app.Binance` (`App.BinanceFactory`);
+`delete_asset` on MCP. Investimentos → Analisar (`?ver=analise&periodo=1m|3m|6m|12m|total`, `networth.go`) is the
+net-worth history: cash rebuilt from each date's last cash snapshot plus transactions, crypto from `crypto_history`
+(one row per day, written on every Binance refresh, price revaluation or adjustment; unknown before the first), assets
+by their appreciation. `get_networth_history` on MCP. Tests use a fake `app.Binance` (`App.BinanceFactory`);
 `binanceURL` points the real client at a test server.
 
 The MCP endpoint is `/mcp/{token}`: each link belongs to one user and ledger and can be revoked from

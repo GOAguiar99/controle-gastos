@@ -16,7 +16,10 @@
     <p class="muted">Seu patrimônio: o caixa de liquidez diária, a cripto e os outros bens. Só o caixa entra no fluxo e na projeção.</p>
     <p class="hint" id="inv-live" data-stale="{{if .Stale}}1{{end}}" aria-live="polite"></p>
   </div>
-  <button type="button" class="btn ghost small" data-dialog-open="dlg-asset">+ Novo bem</button>
+  <div class="head-actions">
+    <a class="btn analysis-btn" href="/investimentos?ver=analise"><svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16"><path d="M2 14V9m4 5V5m4 9V7m4 7V2" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg> Analisar</a>
+    <button type="button" class="btn ghost small" data-dialog-open="dlg-asset">+ Novo bem</button>
+  </div>
 </div>
 
 <section class="kpis kpis-3" data-live="kpis">
