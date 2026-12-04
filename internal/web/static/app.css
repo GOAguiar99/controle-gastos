@@ -1173,3 +1173,28 @@ dialog.dlg h2 { margin: 0 0 8px; font-size: 1.1rem; }
 .cat-table details[open] { flex-basis: 100%; }
 .cat-table details .inline-form { margin-top: 8px; }
 .cat-table .tag { font-size: .75rem; padding: 1px 6px; border-radius: 999px; background: var(--soft); color: var(--muted); margin-left: 4px; }
+
+/* ---------- Investimentos: celular ---------- */
+@media (max-width: 860px) {
+  /* .topbar nav { overflow: visible } (do antigo menu "Mais") anulava a rolagem: com a aba Investimentos, a barra alargava a página toda */
+  .topbar nav { overflow-x: auto; }
+}
+.inv-sub { display: none; }
+@media (max-width: 640px) {
+  /* KPIs: Patrimônio e Outros bens na linha toda, Caixa e Cripto lado a lado; valor longo quebra depois do "R$" em vez de ser cortado */
+  .kpis.kpis-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .kpis.kpis-3 .kpi:first-child, .kpis.kpis-3 .kpi:last-child { grid-column: 1 / -1; }
+  .kpis.kpis-3 .kpi-value { white-space: normal; overflow-wrap: anywhere; }
+  /* números do caixa e da cripto em duas colunas; o último sozinho ocupa a linha */
+  #caixa .flow-stats, #cripto .flow-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+  #caixa .flow-stats > div:last-child:nth-child(odd), #cripto .flow-stats > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  /* tabelas: colunas secundárias viram uma linha abaixo do nome, para o valor caber sem rolar */
+  .inv-table .inv-col { display: none; }
+  .inv-table .inv-sub { display: block; margin-top: 2px; font-size: .75rem; font-weight: 400; }
+  .inv-table .inv-when { display: block; }
+  .inv-table td.num { white-space: nowrap; }
+  .inv-table th, .inv-table td { padding-left: 8px; padding-right: 8px; }
+  /* menu ⋯ dos bens abre logo abaixo do botão, não preso no topo da tela (regra geral dos menus no celular) */
+  #bens .table-scroll { overflow: visible; }
+  #bens .of-more .menu-panel { position: absolute; top: calc(100% + 6px); right: 0; left: auto; min-width: 160px; }
+}

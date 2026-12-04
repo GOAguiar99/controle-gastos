@@ -37,9 +37,9 @@
       <div><span>Rende</span>{{if gt .Annual 0.0}}<strong>{{brl .Monthly}}/mês</strong><small>{{pctNum .PctOfCDI}}% do CDI · CDI {{pct2 .CDI}}% a.a.{{if not (isZeroTime .CDIAsOf)}} em {{dm .CDIAsOf}}{{end}}</small>{{else}}<strong>—</strong>{{end}}</div>
     </div>
     {{if .Accounts}}
-    <div class="table-scroll"><table class="grid compact">
+    <div class="table-scroll"><table class="grid compact inv-table">
       <thead><tr><th>Conta</th><th class="num">Rende</th><th class="num">Último saldo</th></tr></thead>
-      <tbody>{{range .Accounts}}<tr><td>{{.Name}}</td><td class="num">{{if .CDIPct}}{{rate .CDIPct}}% do CDI{{else}}—{{end}}</td><td class="num">{{brl .Balance}}{{if not (isZeroTime .BalanceDate)}} <small class="muted">em {{dm .BalanceDate}}</small>{{end}}</td></tr>{{end}}</tbody>
+      <tbody>{{range .Accounts}}<tr><td>{{.Name}}</td><td class="num">{{if .CDIPct}}{{rate .CDIPct}}% do CDI{{else}}—{{end}}</td><td class="num">{{brl .Balance}}{{if not (isZeroTime .BalanceDate)}} <small class="muted inv-when">em {{dm .BalanceDate}}</small>{{end}}</td></tr>{{end}}</tbody>
     </table></div>
     <p class="hint">O caixa de hoje é o último saldo informado, mais o que entrou e saiu desde então e o rendimento pelo CDI do Banco Central, dia a dia. Ao informar um saldo novo, a conta recomeça dele.</p>
     {{else}}
@@ -63,9 +63,9 @@
       </div>
       {{if .InvestedError}}<p class="of-alert"><span>{{.InvestedError}}</span></p>{{end}}
       {{if .Holdings}}
-      <div class="table-scroll"><table class="grid compact">
-        <thead><tr><th>Ativo</th><th>Carteira</th><th class="num">Quantidade</th><th class="num">Valor</th></tr></thead>
-        <tbody>{{range .Holdings}}<tr><td><strong>{{.Asset}}</strong></td><td>{{walletName .Wallet}}</td><td class="num">{{cryptoQty .Amount}}</td><td class="num">{{if .PriceBRL}}{{brl .ValueCents}}{{else}}<span class="muted">sem cotação</span>{{end}}</td></tr>{{end}}</tbody>
+      <div class="table-scroll"><table class="grid compact inv-table">
+        <thead><tr><th>Ativo</th><th class="inv-col">Carteira</th><th class="num">Quantidade</th><th class="num">Valor</th></tr></thead>
+        <tbody>{{range .Holdings}}<tr><td><strong>{{.Asset}}</strong><small class="muted inv-sub">{{walletName .Wallet}}</small></td><td class="inv-col">{{walletName .Wallet}}</td><td class="num">{{cryptoQty .Amount}}</td><td class="num">{{if .PriceBRL}}{{brl .ValueCents}}{{else}}<span class="muted">sem cotação</span>{{end}}</td></tr>{{end}}</tbody>
       </table></div>
       {{else if not (isZeroTime .SyncedAt)}}<p class="muted">Nenhum saldo na conta.</p>{{end}}
       <details class="more-details">
@@ -83,13 +83,13 @@
   <article class="card" id="bens">
     <div class="card-head"><h2>Outros bens</h2><button type="button" class="btn small ghost" data-dialog-open="dlg-asset">+ Novo bem</button></div>
     {{if $inv.Assets}}
-    <div class="table-scroll"><table class="grid compact">
-      <thead><tr><th>Bem</th><th class="num">Valor informado</th><th class="num">Valorização</th><th class="num">Estimado hoje</th><th></th></tr></thead>
+    <div class="table-scroll"><table class="grid compact inv-table">
+      <thead><tr><th>Bem</th><th class="num inv-col">Valor informado</th><th class="num inv-col">Valorização</th><th class="num">Estimado hoje</th><th></th></tr></thead>
       <tbody>{{range $inv.Assets}}<tr>
-        <td><strong>{{.Name}}</strong></td>
-        <td class="num">{{brl .Value}} <small class="muted">em {{dmy .ValueDate}}</small></td>
-        <td class="num">{{if .AppreciationPct}}{{rate .AppreciationPct}}% a.a.{{else}}—{{end}}</td>
-        <td class="num">{{brl .Estimated}}{{if .Change}} <small class="{{if neg .Change}}negc{{else}}pos{{end}}">{{signed .Change}}</small>{{end}}</td>
+        <td><strong>{{.Name}}</strong><small class="muted inv-sub">{{brl .Value}} em {{dmy .ValueDate}}{{if .AppreciationPct}} · {{rate .AppreciationPct}}% a.a.{{end}}</small></td>
+        <td class="num inv-col">{{brl .Value}} <small class="muted">em {{dmy .ValueDate}}</small></td>
+        <td class="num inv-col">{{if .AppreciationPct}}{{rate .AppreciationPct}}% a.a.{{else}}—{{end}}</td>
+        <td class="num">{{brl .Estimated}}{{if .Change}} <small class="inv-when {{if neg .Change}}negc{{else}}pos{{end}}">{{signed .Change}}</small>{{end}}</td>
         <td class="num">
           <details class="of-more" data-menu><summary class="btn small ghost" aria-label="Opções">⋯</summary>
             <div class="menu-panel" role="menu">
