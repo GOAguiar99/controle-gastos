@@ -221,3 +221,46 @@ func (t *tools) setInvestmentsModule(ctx context.Context, _ *mcp.CallToolRequest
 	}
 	return nil, msgOut{Message: "módulo de investimentos desligado (o que foi cadastrado fica guardado)"}, nil
 }
+
+type networthIn struct {
+	Period string `json:"period,omitempty" jsonschema:"1m, 3m, 6m, 12m (padrão) ou total"`
+}
+
+type networthPointOut struct {
+	Date        string   `json:"date"`
+	Label       string   `json:"label"`
+	Cash        moneyOut `json:"cash"`
+	Crypto      moneyOut `json:"crypto"`
+	CryptoKnown bool     `json:"crypto_known" jsonschema:"false: a cripto ainda não tinha valor guardado nesse dia (fica de fora do total)"`
+	CryptoBasis moneyOut `json:"crypto_invested"`
+	Assets      moneyOut `json:"assets"`
+	Total       moneyOut `json:"total"`
+}
+
+type networthOut struct {
+	Period       string             `json:"period"`
+	CryptoSince  string             `json:"crypto_since,omitempty" jsonschema:"primeiro dia com valor da cripto guardado"`
+	Change       moneyOut           `json:"change"`
+	ChangePct    float64            `json:"change_pct" jsonschema:"variação sobre o patrimônio do primeiro ponto, %"`
+	CashChange   moneyOut           `json:"cash_change"`
+	CryptoChange moneyOut           `json:"crypto_change"`
+	AssetsChange moneyOut           `json:"assets_change"`
+	Points       []networthPointOut `json:"points" jsonschema:"do mais antigo para hoje"`
+}
+
+func (t *tools) getNetWorthHistory(ctx context.Context, _ *mcp.CallToolRequest, in networthIn) (*mcp.CallToolResult, networthOut, error) {
+	h, err := t.svcFor(ctx).NetWorthHistory(in.Period)
+	if err != nil {
+		return nil, networthOut{Points: []networthPointOut{}}, toolErr(err)
+	}
+	out := networthOut{Period: h.Period, Change: money(h.Change), ChangePct: math.Round(h.ChangePct*100) / 100,
+		CashChange: money(h.CashChange), CryptoChange: money(h.CryptoChange), AssetsChange: money(h.AssetsChange), Points: []networthPointOut{}}
+	if !h.CryptoSince.IsZero() {
+		out.CryptoSince = iso(h.CryptoSince)
+	}
+	for _, p := range h.Points {
+		out.Points = append(out.Points, networthPointOut{Date: iso(p.Date), Label: p.Label, Cash: money(p.Cash), Crypto: money(p.Crypto),
+			CryptoKnown: p.CryptoKnown, CryptoBasis: money(p.CryptoBasis), Assets: money(p.Assets), Total: money(p.Total)})
+	}
+	return nil, out, nil
+}

@@ -133,3 +133,31 @@ func (s *Store) MarkBinanceInvestedError(msg string) error {
 func (s *Store) SetBinanceAdjust(cents int64) error {
 	return s.exec(`UPDATE binance_accounts SET adjust_cents = $1`, cents)
 }
+
+// CryptoDay is the crypto's value on one day.
+type CryptoDay struct {
+	Date  time.Time
+	Value int64
+	Basis int64
+}
+
+// RecordCryptoDay stores the current snapshot (value and invested) as the
+// value of day d, replacing an earlier record of the same day.
+func (s *Store) RecordCryptoDay(d time.Time) error {
+	return s.exec(`INSERT INTO crypto_history (date, value_cents, basis_cents)
+		SELECT $1, total_cents, invested_cents + adjust_cents FROM binance_accounts
+		ON CONFLICT (ledger_id, date) DO UPDATE SET value_cents = EXCLUDED.value_cents, basis_cents = EXCLUDED.basis_cents`, d)
+}
+
+// CryptoHistory lists the recorded days, oldest first.
+func (s *Store) CryptoHistory() ([]CryptoDay, error) {
+	rows, err := s.query(`SELECT date, value_cents, basis_cents FROM crypto_history ORDER BY date`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (CryptoDay, error) {
+		var c CryptoDay
+		err := r.Scan(&c.Date, &c.Value, &c.Basis)
+		return c, err
+	})
+}

@@ -193,3 +193,31 @@ func TestInvestmentsWeb(t *testing.T) {
 		t.Fatal("link after turning off")
 	}
 }
+
+func TestNetWorthWeb(t *testing.T) {
+	ts, client, env := newTestServer(t)
+	env.mustLogin(t, client, anaUser)
+	if res, _ := client.Get(ts.URL + "/investimentos?ver=analise"); res.StatusCode != http.StatusNotFound {
+		t.Fatalf("module off: %d", res.StatusCode)
+	}
+	client.PostForm(ts.URL+"/config/investimentos", url.Values{"enabled": {"on"}})
+	client.PostForm(ts.URL+"/investimentos/bens", url.Values{"name": {"Apartamento"}, "value": {"500.000,00"},
+		"value_date": {env.app.Today().AddDate(-1, 0, 0).Format("2006-01-02")}, "appreciation": {"10"}})
+	if p := string(mustGet(t, client, ts.URL+"/investimentos")); !strings.Contains(p, `href="/investimentos?ver=analise"`) {
+		t.Fatal("no Analisar button")
+	}
+	p := string(mustGet(t, client, ts.URL+"/investimentos?ver=analise"))
+	for _, want := range []string{"Análise do patrimônio", "Fechar análise", `periodo=12m" class="on"`, `id="nw-data"`, "Ponto a ponto", ">hoje<"} {
+		if !strings.Contains(p, want) {
+			t.Fatalf("analysis page lacks %q", want)
+		}
+	}
+	for _, per := range []string{"1m", "3m", "6m", "total"} {
+		if p := string(mustGet(t, client, ts.URL+"/investimentos?ver=analise&periodo="+per)); !strings.Contains(p, `periodo=`+per+`" class="on"`) {
+			t.Fatalf("period %s not selected", per)
+		}
+	}
+	if res, _ := client.Get(ts.URL + "/investimentos?ver=analise&periodo=2y"); res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("bad period: %d", res.StatusCode)
+	}
+}

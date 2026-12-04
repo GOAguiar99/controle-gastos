@@ -137,3 +137,21 @@ func TestInvestmentTools(t *testing.T) {
 		t.Fatalf("delete: %+v", m)
 	}
 }
+
+func TestNetWorthTool(t *testing.T) {
+	cs, svc := connect(t)
+	if msg := call(t, cs, "get_networth_history", nil, nil, true); !strings.Contains(msg, "desativado") {
+		t.Fatalf("module off: %s", msg)
+	}
+	svc.SetInvestmentsEnabled(true)
+	if _, err := svc.SetCash(svc.Today().AddDate(0, -2, 0), 100000, ""); err != nil {
+		t.Fatal(err)
+	}
+	var out networthOut
+	call(t, cs, "get_networth_history", map[string]any{"period": "6m"}, &out, false)
+	n := len(out.Points)
+	if out.Period != "6m" || n < 2 || out.Points[n-1].Label != "hoje" || out.Points[n-1].Total.Cents != 100000 || out.Points[0].CryptoKnown {
+		t.Fatalf("history: %+v", out)
+	}
+	call(t, cs, "get_networth_history", map[string]any{"period": "5y"}, nil, true)
+}

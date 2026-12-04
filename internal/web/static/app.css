@@ -1231,3 +1231,12 @@ dialog.dlg h2 { margin: 0 0 8px; font-size: 1.1rem; }
   .bars.cat-share .num > span { display: flex; flex-direction: column; align-items: flex-end; }
 }
 .bars.cat-share .num > span { white-space: nowrap; }
+
+/* ---------- Investimentos → Analisar ---------- */
+.seg.seg-links { margin: 4px 0 16px; flex-wrap: wrap; }
+.seg.seg-links a { color: var(--muted); font-weight: 600; font-size: .86rem; padding: 6px 12px; border-radius: 8px; text-decoration: none; }
+.seg.seg-links a.on { background: var(--tab-on); color: var(--heading); box-shadow: var(--shadow); }
+.nw-kpis { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.nw-table td.num { white-space: nowrap; }
+.head-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+@media (max-width: 640px) { .head-actions { width: 100%; } .head-actions .analysis-btn { flex: 1; justify-content: center; } }

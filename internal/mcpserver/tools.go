@@ -80,6 +80,9 @@ func (t *tools) register(s *mcp.Server) {
 	addTool(s, &mcp.Tool{Name: "get_investments", Annotations: readOnly,
 		Description: "Patrimônio da carteira: caixa estimado hoje (liquidez diária, o mesmo de get_overview), cripto da Binance (valor, investido e ganho) e outros bens informados à mão (apartamento, carro...) com o valor estimado hoje pela valorização anual. Só o caixa entra no fluxo e na projeção. Antes de responder, atualiza só o que estiver velho, como a página Investimentos: preços da cripto (mais de 1 min), saldos da Binance (mais de 10 min) e saldos do Open Finance das contas do caixa ligadas (mais de 20 min); refreshed diz o que foi lido. stored_only=true pula isso."}, t.getInvestments)
 
+	addTool(s, &mcp.Tool{Name: "get_networth_history", Annotations: readOnly,
+		Description: "Histórico do patrimônio (o mesmo de Investimentos → Analisar), terminando hoje. period: 1m (um ponto por dia), 3m (um por semana), 6m, 12m (padrão) ou total (fim de cada mês). Cada ponto traz caixa (refeito pelos saldos informados e lançamentos), cripto (só desde que o app passou a guardar o valor diário; crypto_known=false antes), bens (pela valorização anual) e o total; change é a variação do período (último − primeiro ponto)."}, t.getNetWorthHistory)
+
 	// writes
 	addTool(s, &mcp.Tool{Name: "add_transactions", Annotations: write,
 		Description: "Cria um ou mais lançamentos reais. Tudo ou nada: se um item for inválido, nada é salvo. Confira duplicados com list_transactions antes. Em gastos, informe payment_method (credito, debito, pix, dinheiro, boleto, outro); sem ele, vale o da última compra na mesma categoria."},
