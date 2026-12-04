@@ -82,7 +82,9 @@ routes keep their `/config/...` paths). Admins use `/admin` (also in that menu) 
 method in `internal/app/admin.go` checks the role server-side plus a fresh sign-in
 (`Actor.AuthAt`, `AdminFreshness`); non-admins get 404. The admin role is granted only by the CLI
 (`grant-admin`), never by email or env. Admin actions, account deletion and the JSON export are
-web-only on purpose (an MCP link is a bearer URL driven by an LLM).
+web-only on purpose (an MCP link is a bearer URL driven by an LLM); so are the CSV export, creating and
+revoking MCP links (Perfil → Agentes de IA), saving or removing the Binance key, and saving or removing the
+Pluggy account and connecting or removing a bank (secrets and bank consent).
 
 `APP_AUTH=password` replaces Google with email + password for self-hosting (`docker-compose.yml`):
 accounts are `google_sub = "local:<email>"`, created only by the CLI `set-password`, argon2id hashes,
