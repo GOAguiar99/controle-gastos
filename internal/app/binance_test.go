@@ -17,19 +17,28 @@ import (
 )
 
 type fakeBinance struct {
-	perms    map[string]bool
-	bals     []CryptoBalance
-	prices   map[string]float64
-	err      error
-	key      string
-	flows    []FiatFlow
-	flowsErr error
-	flowsN   int // how many times the history was read
+	perms     map[string]bool
+	bals      []CryptoBalance
+	prices    map[string]float64
+	err       error
+	key       string
+	flows     []FiatFlow
+	flowsErr  error
+	flowsN    int // how many times the history was read
+	balN      int // how many times the balances were read
+	pricesN   int // how many times the prices were read
+	pricesErr error
 }
 
 func (f *fakeBinance) Permissions(context.Context) (map[string]bool, error) { return f.perms, f.err }
-func (f *fakeBinance) Balances(context.Context) ([]CryptoBalance, error)    { return f.bals, nil }
-func (f *fakeBinance) Prices(context.Context) (map[string]float64, error)   { return f.prices, nil }
+func (f *fakeBinance) Balances(context.Context) ([]CryptoBalance, error) {
+	f.balN++
+	return f.bals, nil
+}
+func (f *fakeBinance) Prices(context.Context) (map[string]float64, error) {
+	f.pricesN++
+	return f.prices, f.pricesErr
+}
 func (f *fakeBinance) FiatFlows(context.Context, time.Time) ([]FiatFlow, error) {
 	f.flowsN++
 	return f.flows, f.flowsErr

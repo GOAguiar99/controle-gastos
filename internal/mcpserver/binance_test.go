@@ -72,6 +72,23 @@ func TestBinanceTools(t *testing.T) {
 	if out.TotalCents != 555000 || out.Error != "" {
 		t.Fatalf("refresh: %+v", out)
 	}
+
+	// get_investments refreshes what is stale first: two minutes later, the
+	// prices (stored_only skips it)
+	var inv investmentsOut
+	call(t, cs, "get_investments", nil, &inv, false)
+	if inv.Refreshed.Crypto != "" || inv.Crypto.PricedAt == "" {
+		t.Fatalf("fresh: %+v", inv.Refreshed)
+	}
+	svc.SetClock(func() time.Time { return time.Date(2026, 11, 16, 12, 2, 0, 0, time.UTC) })
+	call(t, cs, "get_investments", map[string]any{"stored_only": true}, &inv, false)
+	if inv.Refreshed.Crypto != "" {
+		t.Fatalf("stored_only refreshed: %+v", inv.Refreshed)
+	}
+	call(t, cs, "get_investments", nil, &inv, false)
+	if inv.Refreshed.Crypto != "prices" || inv.Refreshed.Error != "" || inv.Crypto.PricedAt != "2026-11-16T12:02:00Z" || inv.Crypto.TotalCents != 555000 {
+		t.Fatalf("stale: %+v %+v", inv.Refreshed, inv.Crypto)
+	}
 }
 
 func TestInvestmentTools(t *testing.T) {

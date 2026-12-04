@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"math"
+	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -26,7 +27,8 @@ type cryptoHoldingOut struct {
 
 type cryptoOut struct {
 	Configured bool               `json:"configured" jsonschema:"a carteira tem uma chave da Binance (só leitura); cadastrar é só no app, em Perfil → Binance"`
-	SyncedAt   string             `json:"synced_at,omitempty" jsonschema:"quando os saldos foram lidos da Binance (RFC 3339)"`
+	SyncedAt   string             `json:"synced_at,omitempty" jsonschema:"quando os saldos (quantidades) foram lidos da Binance (RFC 3339)"`
+	PricedAt   string             `json:"priced_at,omitempty" jsonschema:"quando os valores foram recalculados com os preços da Binance (RFC 3339); pode ser mais novo que synced_at"`
 	Error      string             `json:"error,omitempty" jsonschema:"erro da última atualização (os saldos mostrados são os da última leitura bem-sucedida)"`
 	TotalCents int64              `json:"total_cents" jsonschema:"quanto a cripto vale hoje (última leitura)"`
 	TotalBRL   string             `json:"total_brl"`
@@ -48,6 +50,9 @@ func cryptoResult(info app.BinanceInfo) cryptoOut {
 		TotalBRL: finance.BRL(info.TotalCents), Holdings: []cryptoHoldingOut{}}
 	if !info.SyncedAt.IsZero() {
 		out.SyncedAt = info.SyncedAt.UTC().Format("2006-01-02T15:04:05Z")
+	}
+	if !info.PricedAt.IsZero() {
+		out.PricedAt = info.PricedAt.UTC().Format("2006-01-02T15:04:05Z")
 	}
 	if info.Configured {
 		out.HasBasis, out.InvestedCents, out.AdjustCents, out.InvestedError = info.HasBasis(), info.InvestedCents, info.AdjustCents, info.InvestedError
@@ -120,15 +125,44 @@ type investmentsOut struct {
 	Assets      []assetOut   `json:"assets"`
 	TotalCents  int64        `json:"total_cents" jsonschema:"patrimônio = caixa + cripto + bens"`
 	TotalBRL    string       `json:"total_brl"`
+	Refreshed   refreshedOut `json:"refreshed" jsonschema:"o que foi atualizado antes de responder (só o que estava velho)"`
 }
 
-func (t *tools) getInvestments(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, investmentsOut, error) {
-	inv, err := t.svcFor(ctx).Investments()
+type refreshedOut struct {
+	Crypto   string `json:"crypto,omitempty" jsonschema:"prices (preços públicos da Binance), balances (saldos lidos com a chave) ou vazio (já estava atualizado)"`
+	OFRead   int    `json:"open_finance_read" jsonschema:"conexões do Open Finance cujos saldos foram relidos"`
+	CashSync bool   `json:"cash_updated" jsonschema:"uma conta do caixa ligada ao Open Finance mudou de saldo"`
+	Error    string `json:"error,omitempty" jsonschema:"o que não atualizou (os valores são os últimos guardados)"`
+}
+
+type investmentsIn struct {
+	StoredOnly bool `json:"stored_only,omitempty" jsonschema:"true: responde só com o que está guardado, sem atualizar nada antes"`
+}
+
+func (t *tools) getInvestments(ctx context.Context, _ *mcp.CallToolRequest, in investmentsIn) (*mcp.CallToolResult, investmentsOut, error) {
+	svc := t.svcFor(ctx)
+	var fresh app.Freshness
+	if !in.StoredOnly && svc.InvestmentsEnabled() {
+		var err error
+		if fresh, err = svc.RefreshStale(false); err != nil {
+			return nil, investmentsOut{Assets: []assetOut{}, Crypto: cryptoOut{Holdings: []cryptoHoldingOut{}}}, toolErr(err)
+		}
+	}
+	inv, err := svc.Investments()
 	if err != nil {
 		return nil, investmentsOut{Assets: []assetOut{}, Crypto: cryptoOut{Holdings: []cryptoHoldingOut{}}}, toolErr(err)
 	}
 	out := investmentsOut{Today: iso(inv.Today), CashCents: inv.Cash, CashBRL: finance.BRL(inv.Cash), Crypto: cryptoResult(inv.Crypto),
-		AssetsCents: inv.AssetsTotal, Assets: []assetOut{}, TotalCents: inv.Total, TotalBRL: finance.BRL(inv.Total)}
+		AssetsCents: inv.AssetsTotal, Assets: []assetOut{}, TotalCents: inv.Total, TotalBRL: finance.BRL(inv.Total),
+		Refreshed: refreshedOut{Crypto: fresh.Crypto, OFRead: fresh.OFRead, CashSync: fresh.CashUpdated}}
+	var errs []string
+	if fresh.CryptoError != "" {
+		errs = append(errs, "cripto: "+fresh.CryptoError)
+	}
+	if fresh.OFError != "" {
+		errs = append(errs, "Open Finance: "+fresh.OFError)
+	}
+	out.Refreshed.Error = strings.Join(errs, "; ")
 	y := inv.CashYield
 	out.CashYield = cashYieldOut{InformedCents: inv.CashSnap.Amount, AccruedCents: inv.CashAccrued, AccruedBRL: finance.BRL(inv.CashAccrued),
 		PctOfCDI: math.Round(y.PctOfCDI*100) / 100, CDIPctYear: y.CDI, MonthlyCents: y.Monthly, MonthlyBRL: finance.BRL(y.Monthly)}

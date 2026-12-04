@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"strings"
@@ -88,12 +89,45 @@ func TestBinanceWeb(t *testing.T) {
 	if p := string(mustGet(t, client, ts.URL+"/investimentos")); !strings.Contains(p, "R$ 3.000,00") || !strings.Contains(p, "+R$ 16.845,00") {
 		t.Fatal("adjustment not applied")
 	}
+	// near real time: right after a refresh nothing is stale; a couple of
+	// minutes later the page asks for a refresh and it reads the prices
+	if p := string(mustGet(t, client, ts.URL+"/investimentos")); !strings.Contains(p, `data-stale=""`) || !strings.Contains(p, `data-live="cripto"`) {
+		t.Fatal("fresh page marked stale")
+	}
+	if out := refreshJSON(t, client, ts.URL, ""); out["changed"] != false || out["crypto"] != "" {
+		t.Fatalf("fresh refresh: %v", out)
+	}
+	now := time.Date(2026, 11, 16, 12, 2, 0, 0, time.UTC)
+	env.app.SetClock(func() time.Time { return now })
+	if p := string(mustGet(t, client, ts.URL+"/investimentos")); !strings.Contains(p, `data-stale="1"`) {
+		t.Fatal("stale page not marked")
+	}
+	if out := refreshJSON(t, client, ts.URL, ""); out["changed"] != true || out["crypto"] != "prices" || out["error"] != "" {
+		t.Fatalf("stale refresh: %v", out)
+	}
+	if out := refreshJSON(t, client, ts.URL, "1"); out["crypto"] != "balances" {
+		t.Fatalf("forced refresh: %v", out)
+	}
 	if res, _ := client.PostForm(ts.URL+"/config/binance/remover", nil); res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("remove: %d", res.StatusCode)
 	}
 	if p := string(mustGet(t, client, ts.URL+"/perfil/binance")); !strings.Contains(p, "Conecte sua Binance") {
 		t.Fatal("still configured")
 	}
+}
+
+func refreshJSON(t *testing.T, client *http.Client, base, force string) map[string]any {
+	t.Helper()
+	res, err := client.PostForm(base+"/investimentos/atualizar", url.Values{"force": {force}})
+	if err != nil || res.StatusCode != http.StatusOK {
+		t.Fatalf("refresh: %v %v", res, err)
+	}
+	defer res.Body.Close()
+	var out map[string]any
+	if err := json.NewDecoder(res.Body).Decode(&out); err != nil {
+		t.Fatal(err)
+	}
+	return out
 }
 
 func TestCryptoQty(t *testing.T) {

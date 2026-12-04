@@ -14,11 +14,12 @@
   <div>
     <h1>Investimentos</h1>
     <p class="muted">Seu patrimônio: o caixa de liquidez diária, a cripto e os outros bens. Só o caixa entra no fluxo e na projeção.</p>
+    <p class="hint" id="inv-live" data-stale="{{if .Stale}}1{{end}}" aria-live="polite"></p>
   </div>
   <button type="button" class="btn ghost small" data-dialog-open="dlg-asset">+ Novo bem</button>
 </div>
 
-<section class="kpis kpis-3">
+<section class="kpis kpis-3" data-live="kpis">
   <article class="kpi"><span class="kpi-label">Patrimônio</span><strong class="kpi-value">{{brl $inv.Total}}</strong></article>
   <article class="kpi"><span class="kpi-label">Caixa (liquidez diária)</span><strong class="kpi-value {{if neg $inv.Cash}}negc{{end}}">{{brl $inv.Cash}}</strong>
     <span class="kpi-sub"><a class="link" href="/perfil/preferencias#contas">contas do caixa</a></span></article>
@@ -28,7 +29,7 @@
 </section>
 
 <section class="stack">
-  <article class="card" id="caixa">
+  <article class="card" id="caixa" data-live="caixa">
     {{with $inv.CashYield}}
     <div class="card-head"><h2>Caixa · liquidez diária</h2><a class="link" href="/perfil/preferencias#contas">editar contas</a></div>
     <div class="flow-stats">
@@ -48,13 +49,13 @@
     {{end}}
   </article>
 
-  <article class="card" id="cripto">
+  <article class="card" id="cripto" data-live="cripto">
     {{with $inv.Crypto}}
-    <div class="card-head"><h2>Cripto · Binance</h2>{{if .Configured}}<form method="post" action="/investimentos/cripto/atualizar"><button class="btn small">Atualizar</button></form>{{end}}</div>
+    <div class="card-head"><h2>Cripto · Binance</h2>{{if .Configured}}<form method="post" action="/investimentos/cripto/atualizar" data-live-refresh><button class="btn small">Atualizar</button></form>{{end}}</div>
     {{if not .Configured}}
       <p class="muted">{{if $.BNEnabled}}Cadastre uma chave da Binance só de leitura em <a class="link" href="/perfil/binance">Perfil → Binance</a> para ver os saldos e o ganho.{{else}}O servidor ainda não tem a chave para guardar credenciais (APP_DATA_KEY).{{end}}</p>
     {{else}}
-      <p class="muted">{{if isZeroTime .SyncedAt}}Ainda não atualizou.{{else}}Atualizado {{ago .SyncedAt $.Now}}.{{end}}</p>
+      <p class="muted">{{if isZeroTime .SyncedAt}}Ainda não atualizou.{{else}}Atualizado {{ago .FreshAt $.Now}}.{{end}}</p>
       {{if .SyncError}}<p class="of-alert"><span>{{.SyncError}}</span></p>{{end}}
       <div class="flow-stats">
         <div><span>Vale hoje</span><strong>{{brl .TotalCents}}</strong></div>
@@ -122,4 +123,5 @@
   </form>
 </dialog>
 {{end}}
+<script src="{{asset "investments.js"}}" defer></script>
 {{end}}

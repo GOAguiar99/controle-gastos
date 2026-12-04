@@ -84,7 +84,8 @@ type BinanceInfo struct {
 	UpdatedAt  time.Time
 	Holdings   []db.CryptoHolding // biggest first
 	TotalCents int64
-	SyncedAt   time.Time // zero = never refreshed
+	SyncedAt   time.Time // last read of the balances (zero = never refreshed)
+	PricedAt   time.Time // last revaluation with fresh prices
 	SyncError  string
 	// Cost basis: InvestedCents is read from Binance's fiat history (zero
 	// InvestedAt = not read yet); AdjustCents is the manual adjustment.
@@ -93,6 +94,10 @@ type BinanceInfo struct {
 	InvestedError string
 	AdjustCents   int64
 }
+
+// FreshAt is when the values were last brought up to date (balances or
+// prices, whichever is newer).
+func (b BinanceInfo) FreshAt() time.Time { return latest(b.SyncedAt, b.PricedAt) }
 
 // HasBasis reports whether there is a cost basis to compare with.
 func (b BinanceInfo) HasBasis() bool { return !b.InvestedAt.IsZero() || b.AdjustCents != 0 }
@@ -117,7 +122,7 @@ func binanceInfo(a db.BinanceAccount) BinanceInfo {
 		hint = hint[len(hint)-4:]
 	}
 	return BinanceInfo{Configured: true, KeyHint: hint, UpdatedAt: a.UpdatedAt, Holdings: a.Holdings,
-		TotalCents: a.TotalCents, SyncedAt: a.SyncedAt, SyncError: a.SyncError,
+		TotalCents: a.TotalCents, SyncedAt: a.SyncedAt, PricedAt: a.PricedAt, SyncError: a.SyncError,
 		InvestedCents: a.InvestedCents, InvestedAt: a.InvestedSyncedAt, InvestedError: a.InvestedError, AdjustCents: a.AdjustCents}
 }
 
@@ -226,7 +231,7 @@ func (s *Service) RefreshBinance() (BinanceInfo, error) {
 	if err := s.st.SaveBinanceSnapshot(h, total, now); err != nil {
 		return binanceInfo(a), err
 	}
-	a.Holdings, a.TotalCents, a.SyncedAt, a.SyncError = h, total, now, ""
+	a.Holdings, a.TotalCents, a.SyncedAt, a.PricedAt, a.SyncError = h, total, now, now, ""
 	if err := s.refreshInvested(c, &a); err != nil {
 		return binanceInfo(a), err
 	}

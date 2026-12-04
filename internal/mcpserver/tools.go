@@ -78,7 +78,7 @@ func (t *tools) register(s *mcp.Server) {
 	addTool(s, &mcp.Tool{Name: "get_crypto_balances", Annotations: readOnly,
 		Description: "Saldos de cripto da Binance (chave só de leitura que o usuário cadastrou no app), da última leitura guardada: cada ativo por carteira (spot, funding, earn), quantidade e valor em reais pelos preços da própria Binance, o total, quanto foi investido (histórico de depósitos/saques em reais da Binance + ajuste manual) e o ganho em reais e %. Fica no patrimônio, fora do caixa. Para ler agora, refresh_binance."}, t.getCryptoBalances)
 	addTool(s, &mcp.Tool{Name: "get_investments", Annotations: readOnly,
-		Description: "Patrimônio da carteira: caixa estimado hoje (liquidez diária, o mesmo de get_overview), cripto da Binance (valor, investido e ganho) e outros bens informados à mão (apartamento, carro...) com o valor estimado hoje pela valorização anual. Só o caixa entra no fluxo e na projeção."}, t.getInvestments)
+		Description: "Patrimônio da carteira: caixa estimado hoje (liquidez diária, o mesmo de get_overview), cripto da Binance (valor, investido e ganho) e outros bens informados à mão (apartamento, carro...) com o valor estimado hoje pela valorização anual. Só o caixa entra no fluxo e na projeção. Antes de responder, atualiza só o que estiver velho, como a página Investimentos: preços da cripto (mais de 1 min), saldos da Binance (mais de 10 min) e saldos do Open Finance das contas do caixa ligadas (mais de 20 min); refreshed diz o que foi lido. stored_only=true pula isso."}, t.getInvestments)
 
 	// writes
 	addTool(s, &mcp.Tool{Name: "add_transactions", Annotations: write,

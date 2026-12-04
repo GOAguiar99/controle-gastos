@@ -73,6 +73,7 @@ type App struct {
 
 	pluggyMu sync.Mutex
 	pluggies map[string]*Pluggy
+	gate     *refreshGate // background refreshes of every wallet
 }
 
 // memberNames reads the names of a ledger's members (only when needed).
@@ -114,7 +115,7 @@ func NewApp(d *db.DB, loc *time.Location) *App {
 	if loc == nil {
 		loc = time.UTC
 	}
-	return &App{db: d, loc: loc, now: time.Now}
+	return &App{db: d, loc: loc, now: time.Now, gate: newRefreshGate()}
 }
 
 // Ping checks that the database answers (health check).
@@ -134,7 +135,7 @@ func (a *App) Today() time.Time { return finance.DateOnly(a.now().In(a.loc)) }
 func (a *App) For(ctx context.Context, actor Actor) *Service {
 	return New(a.db.Ledger(actor.LedgerID).WithContext(ctx).WithUser(actor.User.ID), a.loc).withClock(a.now).withFX(a.FX).
 		withOF(actor.User.OpenFinance && a.Sealer != nil, a.openFinanceClient, a.Sealer).withMembers(a.memberNames(ctx, actor.LedgerID)).
-		withBinance(a.binanceClient, a.Sealer)
+		withBinance(a.binanceClient, a.Sealer).withGate(a.gate)
 }
 
 // binanceClient builds the Binance client of a wallet's key (stateless: a
