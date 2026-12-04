@@ -183,6 +183,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /investimentos/bens/{id}/excluir", s.deleteAsset)
 	mux.HandleFunc("POST /investimentos/cripto/ajuste", s.saveCryptoAdjust)
 	mux.HandleFunc("POST /investimentos/cripto/atualizar", s.refreshCrypto)
+	mux.HandleFunc("POST /investimentos/atualizar", s.refreshInvestments)
 	mux.HandleFunc("GET /perfil/binance", s.binancePage)
 	mux.HandleFunc("POST /config/investimentos", s.saveInvestmentsModule)
 	mux.HandleFunc("POST /config/binance", s.saveBinanceKey)

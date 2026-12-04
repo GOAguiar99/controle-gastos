@@ -57,6 +57,9 @@ type Service struct {
 	// Binance: builds a client from the wallet's read-only key (nil: the
 	// server has no APP_DATA_KEY to keep the secret).
 	bnFactory func(apiKey, secret string) Binance
+	// gate keeps one background refresh per wallet at a time (shared by
+	// every request through the App).
+	gate *refreshGate
 }
 
 // SetFX sets where missing exchange rates are fetched from (tests).
@@ -66,7 +69,7 @@ func New(st *db.Store, loc *time.Location) *Service {
 	if loc == nil {
 		loc = time.UTC
 	}
-	return &Service{st: st, loc: loc, now: time.Now}
+	return &Service{st: st, loc: loc, now: time.Now, gate: newRefreshGate()}
 }
 
 // SetClock overrides the current time (tests).
@@ -108,6 +111,13 @@ func (s *Service) withOF(allowed bool, factory func(clientID, secret string) Ope
 }
 
 func (s *Service) withClock(now func() time.Time) *Service { s.now = now; return s }
+
+func (s *Service) withGate(g *refreshGate) *Service {
+	if g != nil {
+		s.gate = g
+	}
+	return s
+}
 
 // Store gives read access for views that only render data. Writes must go
 // through the Service methods.

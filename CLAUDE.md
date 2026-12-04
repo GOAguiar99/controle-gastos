@@ -123,6 +123,12 @@ fiat history (`FiatFlows`: BRL deposits + direct card/bank buys − withdrawals;
 spend a deposit already counted; other currencies by PTAX), at most every `binanceHistoryEvery` (the call weighs
 45000 of the account's limit), plus a manual `adjust_cents`. Saving the key is web-only (Perfil → Binance);
 `get_crypto_balances`/`refresh_binance`/`set_crypto_adjustment` on MCP.
+Near real time (`freshness.go`): opening `/investimentos` renders the stored values and `investments.js` posts
+`/investimentos/atualizar`, which runs `RefreshStale`: the public prices revalue the snapshot's quantities every
+`binancePricesEvery` (`RepriceBinance`, `priced_at`), the signed balances are reread every `binanceBalancesEvery`,
+and the Open Finance balances (no transactions) every `ofBalancesEvery`, applied to the linked cash accounts. A
+`refreshGate` in the `App` keeps one refresh per wallet at a time and throttles failures; changed blocks
+(`data-live`) are swapped in place. `get_investments` does the same unless `stored_only`.
 
 Investimentos (`/investimentos`, `internal/app/investments.go`) is a module, **off by default** (ledger setting
 `investments_enabled` = "1"; toggle in Preferências, `set_investments_module` on MCP), like the cards module but the

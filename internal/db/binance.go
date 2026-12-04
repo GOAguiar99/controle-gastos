@@ -26,7 +26,8 @@ type BinanceAccount struct {
 	UpdatedAt  time.Time
 	Holdings   []CryptoHolding
 	TotalCents int64
-	SyncedAt   time.Time // zero = never refreshed
+	SyncedAt   time.Time // last read of the balances (zero = never refreshed)
+	PricedAt   time.Time // last revaluation with fresh prices (zero = only at SyncedAt)
 	SyncError  string
 	// Cost basis: net reais that entered Binance, read from its history.
 	InvestedCents    int64
@@ -39,11 +40,11 @@ type BinanceAccount struct {
 func (s *Store) BinanceAccount() (BinanceAccount, bool, error) {
 	var a BinanceAccount
 	var by *int64
-	var synced, invSynced *time.Time
+	var synced, priced, invSynced *time.Time
 	var holdings []byte
-	err := s.queryRow(`SELECT api_key, secret_enc, created_by, updated_at, holdings, total_cents, synced_at, sync_error,
+	err := s.queryRow(`SELECT api_key, secret_enc, created_by, updated_at, holdings, total_cents, synced_at, priced_at, sync_error,
 		invested_cents, invested_synced_at, invested_error, adjust_cents FROM binance_accounts`).
-		Scan(&a.APIKey, &a.SecretEnc, &by, &a.UpdatedAt, &holdings, &a.TotalCents, &synced, &a.SyncError,
+		Scan(&a.APIKey, &a.SecretEnc, &by, &a.UpdatedAt, &holdings, &a.TotalCents, &synced, &priced, &a.SyncError,
 			&a.InvestedCents, &invSynced, &a.InvestedError, &a.AdjustCents)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return a, false, nil
@@ -56,6 +57,9 @@ func (s *Store) BinanceAccount() (BinanceAccount, bool, error) {
 	}
 	if synced != nil {
 		a.SyncedAt = *synced
+	}
+	if priced != nil {
+		a.PricedAt = *priced
 	}
 	if invSynced != nil {
 		a.InvestedSyncedAt = *invSynced
@@ -71,7 +75,7 @@ func (s *Store) BinanceAccount() (BinanceAccount, bool, error) {
 func (s *Store) SaveBinanceKey(apiKey string, secretEnc []byte) error {
 	return s.exec(`INSERT INTO binance_accounts (api_key, secret_enc, created_by) VALUES ($1, $2, $3)
 		ON CONFLICT (ledger_id) DO UPDATE SET api_key = EXCLUDED.api_key, secret_enc = EXCLUDED.secret_enc,
-		  created_by = EXCLUDED.created_by, updated_at = now(), holdings = '[]', total_cents = 0, synced_at = NULL, sync_error = '',
+		  created_by = EXCLUDED.created_by, updated_at = now(), holdings = '[]', total_cents = 0, synced_at = NULL, priced_at = NULL, sync_error = '',
 		  invested_cents = 0, invested_synced_at = NULL, invested_error = ''`,
 		apiKey, secretEnc, nz(s.userID))
 }
@@ -85,7 +89,20 @@ func (s *Store) SaveBinanceSnapshot(h []CryptoHolding, totalCents int64, at time
 	if err != nil {
 		return err
 	}
-	return s.exec(`UPDATE binance_accounts SET holdings = $1, total_cents = $2, synced_at = $3, sync_error = ''`, b, totalCents, at)
+	return s.exec(`UPDATE binance_accounts SET holdings = $1, total_cents = $2, synced_at = $3, priced_at = $3, sync_error = ''`, b, totalCents, at)
+}
+
+// SaveBinancePrices revalues the snapshot with fresh prices (same quantities):
+// synced_at, the last read of the balances, stays.
+func (s *Store) SaveBinancePrices(h []CryptoHolding, totalCents int64, at time.Time) error {
+	if h == nil {
+		h = []CryptoHolding{}
+	}
+	b, err := json.Marshal(h)
+	if err != nil {
+		return err
+	}
+	return s.exec(`UPDATE binance_accounts SET holdings = $1, total_cents = $2, priced_at = $3`, b, totalCents, at)
 }
 
 // MarkBinanceError records why the last refresh failed; the snapshot stays,

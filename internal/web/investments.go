@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -31,7 +32,7 @@ func (s *Server) investmentsPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, "investments", page{"Title": "Investimentos", "Inv": inv, "BNEnabled": svcOf(r).BinanceEnabled(),
-		"Today": inv.Today, "EditID": formID(r, "editar")})
+		"Today": inv.Today, "EditID": formID(r, "editar"), "Stale": svcOf(r).InvestmentsStale()})
 }
 
 // assetFromForm parses the asset form; ranges are validated by the service.
@@ -119,6 +120,33 @@ func (s *Server) refreshCrypto(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	investDone(w, r, "Cripto atualizada")
+}
+
+// refreshInvestments brings what is stale up to date (the page calls it in
+// the background after rendering the stored values; force=1 is the
+// "Atualizar" button) and says what changed, so the page reloads its numbers.
+func (s *Server) refreshInvestments(w http.ResponseWriter, r *http.Request) {
+	svc, cancel := svcOf(r).Detached(bnTimeout)
+	defer cancel()
+	f, err := svc.RefreshStale(r.FormValue("force") == "1")
+	if err != nil {
+		if !app.IsValidation(err) {
+			logErr(err)
+		}
+		http.Error(w, app.ErrMessage(err), http.StatusBadRequest)
+		return
+	}
+	msg := ""
+	switch {
+	case f.CryptoError != "":
+		msg = "Cripto não atualizou: " + f.CryptoError
+	case f.OFError != "":
+		msg = "Saldos do Open Finance não atualizaram: " + f.OFError
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	json.NewEncoder(w).Encode(map[string]any{"changed": f.Changed, "crypto": f.Crypto, "of_read": f.OFRead,
+		"cash_updated": f.CashUpdated, "error": msg})
 }
 
 // saveInvestmentsModule turns the Investimentos module on or off (Preferências).
