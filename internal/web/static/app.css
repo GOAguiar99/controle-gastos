@@ -1217,3 +1217,17 @@ dialog.dlg h2 { margin: 0 0 8px; font-size: 1.1rem; }
   #bens .table-scroll { overflow: visible; }
   #bens .of-more .menu-panel { position: absolute; top: calc(100% + 6px); right: 0; left: auto; min-width: 160px; }
 }
+
+/* Receitas/Gastos → Por categoria: share of the month and the 6-month average */
+.cat-share-card { margin-bottom: 16px; }
+.bars.cat-share li { grid-template-columns: minmax(90px, 1fr) 2fr 11.5em; }
+.bars.cat-share .bar { position: relative; overflow: visible; }
+.bars.cat-share .bar > span { overflow: hidden; }
+.bars.cat-share .num { text-align: right; display: flex; flex-direction: column; align-items: flex-end; line-height: 1.25; }
+.cat-avg { font-size: .74rem; color: var(--muted); }
+.cat-avg.up { color: var(--expense); }
+@media (max-width: 640px) {
+  .bars.cat-share li { grid-template-columns: minmax(80px, 1fr) 1fr 7.6em; gap: 8px; }
+  .bars.cat-share .num > span { display: flex; flex-direction: column; align-items: flex-end; }
+}
+.bars.cat-share .num > span { white-space: nowrap; }

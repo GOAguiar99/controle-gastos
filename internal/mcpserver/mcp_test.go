@@ -140,10 +140,24 @@ func TestToolsRoundTrip(t *testing.T) {
 		t.Fatalf("overview: %+v", ov)
 	}
 
+	// history for the 6-month average: Mercado R$ 100 in September and R$ 300 in October
+	call(t, cs, "add_transactions", map[string]any{"items": []any{
+		map[string]any{"kind": "expense", "date": "2026-09-10", "amount": 100, "category": "Mercado", "payment_method": "pix"},
+		map[string]any{"kind": "expense", "date": "2026-10-10", "amount": 300, "category": "Mercado", "payment_method": "pix"},
+	}}, nil, false)
 	var rep reportOut
 	call(t, cs, "category_report", map[string]any{"kind": "expense"}, &rep, false)
 	if len(rep.Categories) != 2 || len(rep.Years) == 0 {
 		t.Fatalf("report: %+v", rep)
+	}
+	// the month by category, as the Gastos page shows it: Aluguel 1.950,50 + Mercado 129,90
+	mc := rep.Month
+	if mc.Month != "2026-11" || mc.Total.Cents != 208040 || mc.AvgFrom != "2026-05" || mc.AvgTo != "2026-10" || mc.AvgMonths != 2 || len(mc.Categories) != 2 {
+		t.Fatalf("month categories: %+v", mc)
+	}
+	if a, m := mc.Categories[0], mc.Categories[1]; a.Category != "Aluguel" || a.Pct != 93.8 || a.Avg6m != nil ||
+		m.Category != "Mercado" || m.Count != 1 || m.Pct != 6.2 || m.Avg6m == nil || m.Avg6m.Cents != 20000 || m.AboveAvg {
+		t.Fatalf("month categories: %+v", mc.Categories)
 	}
 
 	var debt debtSavedOut

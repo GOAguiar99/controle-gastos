@@ -583,20 +583,38 @@ func (s *Server) list(kind finance.Kind) http.HandlerFunc {
 			}
 		}
 
-		byCat := byCategory(cur)
-		var maxCat int64
-		if len(byCat) > 0 {
-			maxCat = byCat[0].Total
+		cats6, err := svcOf(r).MonthCategories(kind, mes)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		// ?cat= narrows the list to one category (the bars link to it)
+		catSel := r.URL.Query().Get("cat")
+		shown := cur
+		var shownTotal int64
+		if catSel != "" {
+			shown = filter(cur, func(e finance.Entry) bool { return e.Category == catSel })
+		}
+		for _, e := range shown {
+			shownTotal += e.Amount
+		}
+		back, nav := kindPath(kind)+"?mes="+mes.String(), kindPath(kind)
+		if analysis {
+			nav += "?ver=analise"
+		} else if catSel != "" { // the month arrows keep the category
+			back += "&cat=" + url.QueryEscape(catSel)
+			nav += "?cat=" + url.QueryEscape(catSel)
 		}
 		s.render(w, r, "list", page{
 			"Title": title, "Kind": string(kind), "IsIncome": kind == finance.Income, "Path": kindPath(kind),
 			"Month": mes, "Prev": mes.Add(-1), "Next": mes.Add(1), "Today": today, "Current": finance.MonthOf(today),
 			"Entries": cur, "Skipped": skipped, "Total": total, "PrevTotal": prevTotal, "Diff": total - prevTotal,
-			"Projected": projected, "Real": total - projected, "ByCat": byCat, "MaxCat": maxCat, "Split": split,
-			"ByPayment": byPayment(cur, total), "Rows": listRows(cur),
+			"Projected": projected, "Real": total - projected, "ByCat": cats6.Cats, "MaxCat": cats6.Max(), "CatMonth": cats6, "Split": split,
+			"ByPayment": byPayment(cur, total), "Rows": catRows(shown, catSel != ""),
+			"Cat": catSel, "Shown": len(shown), "ShownTotal": shownTotal, "Base": kindPath(kind) + "?mes=" + mes.String(), "NavBase": nav,
 			"Categories": cats, "Debts": debts, "DefaultDate": defDate, "Cards": activeCards(r),
 			"NewRec": finance.Recurrence{Interval: 1, EndMode: finance.EndNever},
-			"Back":   kindPath(kind) + "?mes=" + mes.String(),
+			"Back":   back,
 			"Chart":  chart, "Analysis": analysis,
 		})
 	}
@@ -1440,6 +1458,19 @@ type listRow struct {
 
 // listRows folds card purchases into one row per fatura (the detail lives on
 // the fatura page) and keeps everything else as it is, ordered by date.
+// catRows lists the entries; filtered by a category, card purchases show one by
+// one instead of folding into a fatura row that would hold only part of it.
+func catRows(es []finance.Entry, filtered bool) []listRow {
+	if !filtered {
+		return listRows(es)
+	}
+	rows := make([]listRow, len(es))
+	for i := range es {
+		rows[i] = listRow{Entry: &es[i]}
+	}
+	return rows
+}
+
 func listRows(es []finance.Entry) []listRow {
 	type key struct {
 		card int64

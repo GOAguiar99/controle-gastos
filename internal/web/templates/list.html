@@ -1,7 +1,7 @@
 {{define "content"}}
 <div class="page-head">
   <div><h1>{{.Title}}{{if .Analysis}} <span class="muted">· análise</span>{{end}}</h1></div>
-  {{template "month-nav" (dict "Base" (printf "%s%s" .Path (or (and .Analysis "?ver=analise") "")) "Month" .Month "Current" .Current)}}
+  {{template "month-nav" (dict "Base" .NavBase "Month" .Month "Current" .Current)}}
 </div>
 
 {{template "section-tabs" .}}
@@ -51,20 +51,8 @@
 </section>
 {{end}}
   <article class="card">
-      <div class="card-head"><h2>Por {{if .IsIncome}}fonte{{else}}categoria{{end}}</h2></div>
-      {{if .ByCat}}
-      <ul class="bars">
-        {{range $i, $c := .ByCat}}{{if lt $i 12}}{{template "cat-bar" (dict "C" $c "Max" $.MaxCat "Income" $.IsIncome)}}{{end}}{{end}}
-      </ul>
-      {{if gt (len .ByCat) 12}}
-      <details class="more-cats">
-        <summary>+ {{add (len .ByCat) -12}} {{if .IsIncome}}fontes{{else}}categorias{{end}} menores</summary>
-        <ul class="bars">
-          {{range $i, $c := .ByCat}}{{if ge $i 12}}{{template "cat-bar" (dict "C" $c "Max" $.MaxCat "Income" $.IsIncome)}}{{end}}{{end}}
-        </ul>
-      </details>
-      {{end}}
-      {{else}}<p class="empty">Sem dados.</p>{{end}}
+      <div class="card-head"><h2>Por {{if .IsIncome}}fonte{{else}}categoria{{end}}</h2><span class="muted">clique para ver os lançamentos</span></div>
+      {{template "cat-shares" .}}
     </article>
 </section>
 {{if .Chart.Years}}
@@ -88,10 +76,18 @@
 </section>
 {{end}}
 {{else}}
-<section class="entries-layout">
+{{if .ByCat}}
+<section class="card cat-share-card">
+  <div class="card-head"><h2>Por {{if .IsIncome}}fonte{{else}}categoria{{end}}</h2><span class="muted">clique para ver só os lançamentos dela</span></div>
+  {{template "cat-shares" .}}
+</section>
+{{end}}
+<section class="entries-layout" id="lancamentos">
   <article class="card">
-    <div class="card-head"><h2>Lançamentos</h2></div>
-    {{if .Entries}}
+    <div class="card-head"><h2>Lançamentos{{if .Cat}} <span class="muted">· {{.Cat}}</span>{{end}}</h2>
+      {{if .Cat}}<span class="filter-summary">{{.Shown}} de {{len .Entries}} · <strong>{{brl .ShownTotal}}</strong> <a class="link" href="{{.Base}}#lancamentos">limpar</a></span>{{end}}</div>
+    {{if and .Cat (not .Shown)}}<p class="empty">Nada em {{.Cat}} em {{.Month.Label}}. <a class="link" href="{{.Base}}">Ver todos</a></p>
+    {{else if .Entries}}
     <ul class="entries">
       {{range .Rows}}
       {{if .Fatura}}{{with .Fatura}}
@@ -175,10 +171,30 @@
 {{end}}
 {{end}}
 
-{{define "cat-bar"}}
-<li><span class="bar-label">{{.C.Name}}</span>
-  <span class="bar"><span class="{{if .Income}}b-income{{else}}b-{{.C.Bucket}}{{end}}" style="width: {{barPct .C.Total .Max}}%"></span></span>
-  <span class="num">{{brl .C.Total}}</span></li>
+{{define "cat-shares"}}{{$n := 12}}{{$neg := -12}}{{if not .Analysis}}{{$n = 6}}{{$neg = -6}}{{end}}{{$p := .}}
+{{if .ByCat}}
+<ul class="bars cat-share" aria-label="Total do mês por {{if .IsIncome}}fonte{{else}}categoria{{end}}">
+  {{range $i, $c := .ByCat}}{{if lt $i $n}}{{template "cat-share" (dict "C" $c "P" $p)}}{{end}}{{end}}
+</ul>
+{{if gt (len .ByCat) $n}}
+<details class="more-cats"{{if .Cat}} open{{end}}>
+  <summary>+ {{add (len .ByCat) $neg}} {{if .IsIncome}}fontes{{else}}categorias{{end}} menores</summary>
+  <ul class="bars cat-share">
+    {{range $i, $c := .ByCat}}{{if ge $i $n}}{{template "cat-share" (dict "C" $c "P" $p)}}{{end}}{{end}}
+  </ul>
+</details>
+{{end}}
+{{with .CatMonth}}{{if .AvgMonths}}<p class="hint cats-legend"><i class="avg-tick inline" aria-hidden="true"></i> média 6m: média mensal de {{.AvgFrom.Label}} a {{.AvgTo.Label}}{{if lt .AvgMonths 6}} ({{.AvgMonths}} meses com lançamentos){{end}}</p>{{end}}{{end}}
+{{else}}<p class="empty">Sem dados.</p>{{end}}
+{{end}}
+
+{{define "cat-share"}}{{$p := .P}}
+<li title="{{.C.Name}}: {{brlText .C.Total}} em {{.C.Count}} lançamento(s){{if .C.Avg}}; média 6m {{brlText .C.Avg}}{{end}}">
+  <a class="bar-filter{{if eq .C.Name $p.Cat}} on{{end}}" href="{{$p.Base}}&cat={{.C.Name}}#lancamentos" data-cat="{{.C.Name}}">
+  <span class="bar-label">{{.C.Name}} <small class="muted">({{.C.Count}})</small></span>
+  <span class="bar"><span class="{{if $p.IsIncome}}b-income{{else}}b-{{.C.Bucket}}{{end}}" style="width: {{barPct .C.Total $p.MaxCat}}%"></span>{{if .C.Avg}}<i class="avg-tick" style="left: {{barPct .C.Avg $p.MaxCat}}%"></i>{{end}}</span>
+  <span class="num"><span>{{brl .C.Total}} <small class="muted">{{pctDec .C.Pct}}</small></span>{{if .C.Avg}}<small class="cat-avg{{if and (not $p.IsIncome) .C.Above}} up{{end}}">média 6m {{brl .C.Avg}}</small>{{end}}</span>
+  </a></li>
 {{end}}
 
 {{define "scripts"}}
