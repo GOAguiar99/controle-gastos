@@ -64,6 +64,7 @@ type OFInvestment struct {
 	Status   string  `json:"status"`  // ACTIVE | PENDING | TOTAL_WITHDRAWAL
 	Currency string  `json:"currencyCode"`
 	Balance  float64 `json:"balance"` // gross value today
+	Date     string  `json:"date"`    // quota date: the day the balance refers to
 }
 
 type OFTransaction struct {

@@ -110,8 +110,10 @@ imports, are marked seen and never come back. An item is accepted only if its
 `clientUserId` is the ledger's (`ClientUserID`); imports set `source='openfinance'` and `external_id='pluggy:<id>'`,
 and every handled id goes to `open_finance_seen`. Each sync also stores the item's account (not card) and investment
 balances (`open_finance_items.balances`, `ofbalances.go`); a cash account linked to some of them (`cash_accounts.of_sources`,
-`link_cash_account_open_finance`) gets their sum dated today via `SetCashBalances` when anything changed (a failed
-read keeps the last balances whole). `serve` syncs every 12 h through `open_finance_ledgers` (ledger
+`link_cash_account_open_finance`) gets their sum via `SetCashBalances` when anything changed (a failed
+read keeps the last balances whole), dated the day the balances refer to (`ofBalanceDate`: the latest investment quota
+date, `OFBalance.AsOf`; today when none has one; never before the last snapshot): an aggregator lags a day, and a
+today-dated balance would swallow today's entries. `serve` syncs every 12 h through `open_finance_ledgers` (ledger
 ids only, no RLS). Tests use a fake `app.OpenFinance`; `pluggyURL` points the real client at a test server.
 
 Binance (`internal/app/binance.go`, client in `binance_client.go`) is read-only crypto balances, per wallet, no admin

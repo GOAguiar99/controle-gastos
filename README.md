@@ -81,7 +81,9 @@ sem essa chave o módulo não funciona. Depois, "Conectar banco" abre o widget d
   marcar pix e transferências da conta até um valor);
 - saldos: cada sincronização guarda o saldo das contas (menos cartão) e dos investimentos (CDB, caixinhas, fundos) da
   conexão; uma conta do caixa ligada a eles (Perfil → Preferências → Contas do caixa, ou `link_cash_account_open_finance`)
-  passa a valer a soma, com data de hoje, e o caixa é atualizado sozinho (só quando algo mudou);
+  passa a valer a soma, datada do dia a que o saldo se refere (a data da cota dos investimentos, que num agregador
+  como o MeuPluggy costuma ser ontem; sem data, o dia da leitura), e o caixa é atualizado sozinho (só quando algo
+  mudou). Assim um lançamento de hoje ainda move o caixa até o saldo seguinte confirmá-lo, sem contar duas vezes;
 - cada transação confirmada vira um lançamento (`source = 'openfinance'`, `external_id = 'pluggy:<id>'`), com a
   categoria da memória/histórico do estabelecimento, senão Outros; conta → débito/pix/boleto/receita, cartão → crédito
   (no único cartão ativo, se houver um);

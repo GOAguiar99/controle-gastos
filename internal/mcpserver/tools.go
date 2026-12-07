@@ -128,7 +128,7 @@ func (t *tools) register(s *mcp.Server) {
 	addTool(s, &mcp.Tool{Name: "save_cash_account", Annotations: idempotent,
 		Description: "Cria (sem id) ou altera (com id) uma conta do caixa: nome e % do CDI que rende (bruto; 0 = não rende, 100 = 100% do CDI). O saldo se informa com set_cash."}, t.saveCashAccount)
 	addTool(s, &mcp.Tool{Name: "link_cash_account_open_finance", Annotations: idempotent,
-		Description: "Liga uma conta do caixa a saldos do Open Finance (conta corrente, CDB, caixinha...: open_finance_balances de list_cash_accounts): o saldo dela passa a ser a soma deles, atualizado sozinho a cada sincronização, com o caixa de hoje. sources vazio desliga."}, t.linkCashAccountOpenFinance)
+		Description: "Liga uma conta do caixa a saldos do Open Finance (conta corrente, CDB, caixinha...: open_finance_balances de list_cash_accounts): o saldo dela passa a ser a soma deles, atualizado sozinho a cada sincronização e datado do dia a que o saldo se refere (a data da cota; sem ela, hoje). sources vazio desliga."}, t.linkCashAccountOpenFinance)
 	addTool(s, &mcp.Tool{Name: "delete_cash_account", Annotations: destructive,
 		Description: "Exclui uma conta do caixa (o caixa informado antes não muda)."}, t.deleteCashAccount)
 	addTool(s, &mcp.Tool{Name: "add_category", Annotations: idempotent,

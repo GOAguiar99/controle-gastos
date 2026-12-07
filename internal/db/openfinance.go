@@ -35,6 +35,7 @@ type OFBalance struct {
 	Name    string `json:"name"`
 	Subtype string `json:"subtype,omitempty"` // CHECKING_ACCOUNT, CDB...
 	Balance int64  `json:"balance_cents"`
+	AsOf    string `json:"as_of,omitempty"` // YYYY-MM-DD the balance refers to (investments); empty = when read
 }
 
 const ofItemCols = `id, item_id, connector, status, import_from, created_at, synced_at, sync_error, retry_from, bank_enabled, balances, balances_at`
