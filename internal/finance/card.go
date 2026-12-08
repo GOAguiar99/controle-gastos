@@ -79,7 +79,11 @@ func (c CreditCard) UseOfLimit(sts []Statement, today time.Time) LimitUse {
 	u := LimitUse{Limit: c.Limit}
 	today = DateOnly(today)
 	for _, st := range sts {
-		if !c.Due(st.Month).Before(today) {
+		pay := c.Due(st.Month)
+		if !st.PaidOn.IsZero() {
+			pay = st.PaidOn
+		}
+		if !pay.Before(today) {
 			u.Used += st.Total()
 		}
 	}
@@ -97,6 +101,16 @@ type Statement struct {
 	Count    int
 	Declared int64 // valor informado da fatura (0 = não informado)
 	HasTotal bool
+	PaidOn   time.Time // dia em que foi paga, quando adiantada (zero = no vencimento)
+}
+
+// PayDay is the day the statement leaves the cash: the day it was marked paid,
+// or its due date.
+func (s Statement) PayDay() time.Time {
+	if !s.PaidOn.IsZero() {
+		return s.PaidOn
+	}
+	return s.Card.Due(s.Month)
 }
 
 // Total is what the statement charges: the declared total or, if larger or
@@ -115,6 +129,6 @@ func (s Statement) RestEntry() Entry {
 	return Entry{
 		Kind: Expense, Date: s.Card.Closing(s.Month), Amount: s.Rest(), Category: RestCategory,
 		Description: "Fatura " + s.Card.Name + " (não detalhado)", Payment: Credit,
-		CardID: s.Card.ID, Card: s.Card.Name, Statement: s.Month, CashDate: s.Card.Due(s.Month), StatementRest: true,
+		CardID: s.Card.ID, Card: s.Card.Name, Statement: s.Month, CashDate: s.PayDay(), StatementRest: true,
 	}
 }

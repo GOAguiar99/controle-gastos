@@ -158,6 +158,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /cartoes/{id}/excluir", s.deleteCard)
 	mux.HandleFunc("GET /cartoes/{id}/fatura", s.statementPage)
 	mux.HandleFunc("POST /cartoes/{id}/fatura", s.setStatementTotal)
+	mux.HandleFunc("POST /cartoes/{id}/fatura/paga", s.setStatementPaid)
 	mux.HandleFunc("POST /lancamentos/{id}/parcelas/excluir", s.deleteInstallments)
 	mux.HandleFunc("POST /lancamentos/{id}/categoria", s.recategorize)
 

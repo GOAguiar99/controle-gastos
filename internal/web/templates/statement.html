@@ -3,7 +3,7 @@
 <div class="page-head">
   <div>
     <h1>Fatura {{$v.Card.Name}}</h1>
-    <p class="muted">{{$v.Month.LongLabel}} · fecha {{dmy $v.Closing}} · vence {{dmy $v.Due}}{{if $v.Open}} · <span class="tag">aberta</span>{{end}}</p>
+    <p class="muted">{{$v.Month.LongLabel}} · fecha {{dmy $v.Closing}} · vence {{dmy $v.Due}}{{if not $v.PaidOn.IsZero}} · <span class="tag">paga em {{dmy $v.PaidOn}}</span>{{end}}{{if $v.Open}} · <span class="tag">aberta</span>{{end}}</p>
   </div>
   {{template "month-nav" (dict "Base" (printf "/cartoes/%d/fatura" $v.Card.ID) "Month" $v.Month "Current" .OpenMonth "Step" "fatura")}}
 </div>
@@ -11,7 +11,7 @@
 
 <section class="kpis three">
   <article class="kpi"><span class="kpi-label">Total da fatura</span><strong class="kpi-value negc">{{brl $v.Total}}</strong>
-    <span class="kpi-sub">sai do caixa em {{dmy $v.Due}}</span></article>
+    <span class="kpi-sub">{{if $v.PaidOn.IsZero}}sai do caixa em {{dmy $v.Due}}{{else}}saiu do caixa em {{dmy $v.PaidOn}} (paga antes do vencimento){{end}}</span></article>
   <article class="kpi"><span class="kpi-label">Lançado item a item</span><strong class="kpi-value">{{brl $v.Statement.Items}}</strong>
     <span class="kpi-sub">{{$v.Count}} compra(s)</span></article>
   <article class="kpi"><span class="kpi-label">Não detalhado</span><strong class="kpi-value">{{brl $v.Rest}}</strong>
@@ -114,6 +114,15 @@
         <button class="btn primary">Salvar valor</button>
       </form>
       <p class="hint">Use se não quiser detalhar: o total conta como "Fatura cartão (não detalhado)". Se lançar itens depois, só a diferença continua sem detalhe. Deixe em branco para valer só a soma dos itens.</p>
+    </article>
+    <article class="card">
+      <div class="card-head"><h2>Pagamento</h2></div>
+      <form method="post" action="/cartoes/{{$v.Card.ID}}/fatura/paga?mes={{$v.Month}}" class="form">
+        <label>Paga em<input type="date" name="date" value="{{if $v.PaidOn.IsZero}}{{iso $.Today}}{{else}}{{iso $v.PaidOn}}{{end}}" max="{{iso $.Today}}" required></label>
+        <button class="btn primary">Marcar como paga</button>
+        {{if not $v.PaidOn.IsZero}}<button class="btn" name="clear" value="1">Voltar para o vencimento</button>{{end}}
+      </form>
+      <p class="hint">Pagou antes do vencimento ({{dmy $v.Due}})? Informe o dia: a fatura sai do caixa nesse dia e não de novo no vencimento. Compras lançadas depois nesta fatura seguem o mesmo dia.</p>
     </article>
     <article class="card">
       <div class="card-head"><h2>Importar fatura</h2></div>

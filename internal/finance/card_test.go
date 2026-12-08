@@ -1,6 +1,9 @@
 package finance
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestCardStatementAndDue(t *testing.T) {
 	nubank := CreditCard{ClosingDay: 3, DueDay: 10} // fecha 3, vence 10 do mesmo mês
@@ -85,6 +88,12 @@ func TestUseOfLimit(t *testing.T) {
 	if u = itau.UseOfLimit(sts, d("2026-12-06")); u.Used != 70000 {
 		t.Fatalf("after due day: %+v", u)
 	}
+	// paga adiantada em 01/12: não usa mais o limite no dia seguinte
+	sts[1].PaidOn = d("2026-12-01")
+	if u = itau.UseOfLimit(sts, d("2026-12-02")); u.Used != 70000 {
+		t.Fatalf("paid early: %+v", u)
+	}
+	sts[1].PaidOn = time.Time{}
 	if (CreditCard{}).UseOfLimit(sts, d("2026-12-01")).Ratio() != 0 {
 		t.Fatal("no limit: ratio must be 0")
 	}

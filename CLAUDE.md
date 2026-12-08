@@ -157,6 +157,12 @@ of an excluded category is `Entry.OffBudget`, out of both the budget and the spe
 "Como calculamos" (`BudgetBreakdown`) lists the month's purchases by category with a checkbox each;
 `set_category_budget` on MCP.
 
+Cards: a purchase's `cash_date` is its statement's due date, or the day the fatura was marked paid
+(`card_statements.paid_on`, `SetStatementPaid`, `finance.Statement.PayDay`) when it was paid early. Inserts and edits
+take it in SQL (`statementCash`), so every path (forms, parcels, Open Finance, recurrences) follows it; the undetailed
+part, the limit and projected recurrences use `PayDay` too. A `card_statements` row holds a declared total, a payment
+day or both. `set_statement_paid` on MCP.
+
 Categories (`internal/app/categories.go`, Perfil → Categorias): create, rename, and delete; one in use (transactions,
 recurrences, remembered merchants) is only deleted with a destination of the same kind, which merges the two.
 "Fatura cartão" and "Financiamento" are found by name by the app: never renamed, deleted only while unused.

@@ -9,6 +9,8 @@ type stmt struct {
 	Statement struct {
 		Month      string                `json:"month"`
 		Due        string                `json:"due_date"`
+		PaidOn     string                `json:"paid_on"`
+		CashDate   string                `json:"cash_date"`
 		Count      int                   `json:"items_count"`
 		Total      struct{ Cents int64 } `json:"total"`
 		Undetailed struct{ Cents int64 } `json:"undetailed"`
@@ -43,6 +45,22 @@ func TestCardTools(t *testing.T) {
 	call(t, cs, "set_statement_total", map[string]any{"card": "Nubank", "month": "2026-11", "total": 1000}, &s, false)
 	if s.Statement.Total.Cents != 100000 || s.Statement.Undetailed.Cents != 100000 || s.Statement.Due != "2026-11-10" {
 		t.Fatalf("total: %+v", s)
+	}
+	if s.Statement.CashDate != "2026-11-10" || s.Statement.PaidOn != "" {
+		t.Fatalf("cash on the due date: %+v", s.Statement)
+	}
+	// paga adiantada: sai do caixa no dia do pagamento; data futura recusada; vazio volta ao vencimento
+	call(t, cs, "set_statement_paid", map[string]any{"card": "Nubank", "month": "2026-11", "date": "2026-11-08"}, &s, false)
+	if s.Statement.PaidOn != "2026-11-08" || s.Statement.CashDate != "2026-11-08" || s.Statement.Due != "2026-11-10" {
+		t.Fatalf("paid: %+v", s.Statement)
+	}
+	if msg := call(t, cs, "set_statement_paid", map[string]any{"card": "Nubank", "month": "2026-11", "date": "2026-11-20"}, nil, true); !strings.Contains(msg, "futura") {
+		t.Fatalf("future day: %s", msg)
+	}
+	s = stmt{}
+	call(t, cs, "set_statement_paid", map[string]any{"card": "Nubank", "month": "2026-11", "date": ""}, &s, false)
+	if s.Statement.PaidOn != "" || s.Statement.CashDate != "2026-11-10" {
+		t.Fatalf("cleared: %+v", s.Statement)
 	}
 	// item a item na mesma fatura: o não detalhado diminui
 	call(t, cs, "import_statement", map[string]any{"card": "Nubank", "month": "2026-11", "items": []map[string]any{

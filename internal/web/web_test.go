@@ -409,6 +409,23 @@ func TestCardsAndStatementImport(t *testing.T) {
 	if f := string(mustGet(t, client, ts.URL+"/cartoes/1/fatura?mes=2026-11")); !strings.Contains(f, "R$ 1.000,00") {
 		t.Fatal("declared total not shown")
 	}
+	// paid early: the page shows the payment day, a future day is refused, and it can go back to the due date
+	if res := post("/cartoes/1/fatura/paga?mes=2026-11", url.Values{"date": {"2026-11-08"}}); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("paid: %d", res.StatusCode)
+	}
+	if f := string(mustGet(t, client, ts.URL+"/cartoes/1/fatura?mes=2026-11")); !strings.Contains(f, "paga em 08/11/2026") ||
+		!strings.Contains(f, "saiu do caixa em 08/11/2026") || !strings.Contains(f, "Voltar para o vencimento") {
+		t.Fatal("payment day not shown")
+	}
+	if res := post("/cartoes/1/fatura/paga?mes=2026-11", url.Values{"date": {"2026-11-20"}}); res.StatusCode == http.StatusSeeOther {
+		t.Fatal("future payment day accepted")
+	}
+	if res := post("/cartoes/1/fatura/paga?mes=2026-11", url.Values{"clear": {"1"}}); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("clear paid: %d", res.StatusCode)
+	}
+	if f := string(mustGet(t, client, ts.URL+"/cartoes/1/fatura?mes=2026-11")); strings.Contains(f, "paga em") || !strings.Contains(f, "sai do caixa em 10/11/2026") {
+		t.Fatal("payment day not cleared")
+	}
 
 	// importing is done by the assistant over MCP: the page says so, and the
 	// old web import routes are gone

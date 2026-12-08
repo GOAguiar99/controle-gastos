@@ -145,6 +145,8 @@ func (t *tools) register(s *mcp.Server) {
 		Description: "Cria (sem id) ou altera (com id) um cartão de crédito: nome, dia de fechamento e de vencimento e o limite de crédito (opcional). Mudar o vencimento move a data de pagamento das compras já lançadas."}, t.saveCard)
 	addTool(s, &mcp.Tool{Name: "set_statement_total", Annotations: idempotent,
 		Description: "Informa o valor total de uma fatura (valor cheio), para quem não quer lançar item a item. As compras lançadas na fatura contam dentro dele: só a diferença entra como \"Fatura cartão (não detalhado)\". total=0 remove."}, t.setStatementTotal)
+	addTool(s, &mcp.Tool{Name: "set_statement_paid", Annotations: idempotent,
+		Description: "Marca uma fatura como paga num dia (paga antes do vencimento, ex. adiantada): as compras dela saem do caixa nesse dia, não de novo no vencimento; compras lançadas depois nessa fatura seguem o mesmo dia. Data hoje ou antes; date vazio volta para o vencimento. Use quando o usuário disser que já pagou a fatura, antes de informar o caixa (set_cash)."}, t.setStatementPaid)
 	addTool(s, &mcp.Tool{Name: "import_statement", Annotations: write,
 		Description: "Lança as compras de uma fatura de cartão item a item, cada uma na sua categoria, na fatura indicada (tudo ou nada). Itens com parcela (installment_n de installments, ex. 3/10) criam também as parcelas seguintes nas próximas faturas, exceto as que já existem (ao importar uma fatura antiga depois de uma nova). Antes, rode check_statement com as mesmas linhas e importe só as marcadas como novas."}, t.importStatement)
 	addTool(s, &mcp.Tool{Name: "recategorize", Annotations: write,

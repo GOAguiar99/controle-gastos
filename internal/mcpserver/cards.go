@@ -14,7 +14,9 @@ type statementOut struct {
 	CardID     int64    `json:"card_id"`
 	Month      string   `json:"month" jsonschema:"mês em que a fatura fecha (AAAA-MM)"`
 	Closing    string   `json:"closing_date"`
-	Due        string   `json:"due_date" jsonschema:"vencimento: quando a fatura sai do caixa"`
+	Due        string   `json:"due_date" jsonschema:"vencimento da fatura"`
+	PaidOn     string   `json:"paid_on,omitempty" jsonschema:"dia em que foi paga antes do vencimento (set_statement_paid)"`
+	CashDate   string   `json:"cash_date" jsonschema:"quando a fatura sai do caixa: paid_on, se informado, senão o vencimento"`
 	Open       bool     `json:"open,omitempty" jsonschema:"ainda recebe compras"`
 	Items      moneyOut `json:"items" jsonschema:"soma das compras lançadas na fatura"`
 	Count      int      `json:"items_count"`
@@ -25,10 +27,13 @@ type statementOut struct {
 }
 
 func statementOf(v app.StatementView) statementOut {
-	o := statementOut{Card: v.Card.Name, CardID: v.Card.ID, Month: v.Month.String(), Closing: iso(v.Closing), Due: iso(v.Due),
+	o := statementOut{Card: v.Card.Name, CardID: v.Card.ID, Month: v.Month.String(), Closing: iso(v.Closing), Due: iso(v.Due), CashDate: iso(v.PayDay()),
 		Open: v.Open, Items: money(v.Statement.Items), Count: v.Count, Undetailed: money(v.Rest()), Total: money(v.Total()), HasTotal: v.HasTotal}
 	if v.HasTotal {
 		o.Declared = money(v.Declared)
+	}
+	if !v.PaidOn.IsZero() {
+		o.PaidOn = iso(v.PaidOn)
 	}
 	return o
 }
@@ -167,6 +172,32 @@ func (t *tools) setStatementTotal(ctx context.Context, _ *mcp.CallToolRequest, i
 		return nil, statementDetailOut{}, &app.ValidationError{Msg: "mês da fatura inválido (use AAAA-MM)"}
 	}
 	v, err := t.svcFor(ctx).SetStatementTotal(c.ID, m, finance.FromReais(in.Total))
+	if err != nil {
+		return nil, statementDetailOut{}, toolErr(err)
+	}
+	return nil, detailOf(v), nil
+}
+
+type statementPaidIn struct {
+	Card  string `json:"card" jsonschema:"nome do cartão"`
+	Month string `json:"month" jsonschema:"mês em que a fatura fecha, AAAA-MM"`
+	Date  string `json:"date" jsonschema:"dia em que a fatura foi paga, AAAA-MM-DD (hoje ou antes); vazio volta para o vencimento"`
+}
+
+func (t *tools) setStatementPaid(ctx context.Context, _ *mcp.CallToolRequest, in statementPaidIn) (*mcp.CallToolResult, statementDetailOut, error) {
+	c, err := t.svcFor(ctx).CardByName(in.Card)
+	if err != nil {
+		return nil, statementDetailOut{}, toolErr(err)
+	}
+	m, err := month(in.Month)
+	if err != nil || m == 0 {
+		return nil, statementDetailOut{}, &app.ValidationError{Msg: "mês da fatura inválido (use AAAA-MM)"}
+	}
+	paid, err := date(in.Date)
+	if err != nil {
+		return nil, statementDetailOut{}, toolErr(err)
+	}
+	v, err := t.svcFor(ctx).SetStatementPaid(c.ID, m, paid)
 	if err != nil {
 		return nil, statementDetailOut{}, toolErr(err)
 	}

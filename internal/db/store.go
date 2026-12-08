@@ -328,9 +328,13 @@ func (s *Store) Tx(id int64) (finance.Entry, error) {
 	return scanTx(s.queryRow(txSelect+` WHERE t.id = $1`, id))
 }
 
-const txInsert = `INSERT INTO transactions (kind, date, amount_cents, category_id, description, recurrence_id, occurrence_month, debt_id, source, created_by, payment_method, fixed,
+var txInsert = `INSERT INTO transactions (kind, date, amount_cents, category_id, description, recurrence_id, occurrence_month, debt_id, source, created_by, payment_method, fixed,
 	card_id, statement_month, cash_date, installment_n, installment_of, installment_group, currency, orig_amount_cents, fx_rate, external_id, occurred_at)
-	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)`
+	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, ` + cashOnStatement15 + `, $16, $17, $18, $19, $20, $21, $22, $23)`
+
+// cashOnStatement15 is the insert's cash date ($15), or the day the fatura
+// ($13, $14) was paid when it was marked paid early.
+var cashOnStatement15 = statementCash("$13::bigint", "$14::text", "$15::date")
 
 // txArgs builds the insert arguments; the author is always the store's
 // acting user, never something from the input.
@@ -437,7 +441,7 @@ func (s *Store) UpdateTx(id int64, in TxInput) error {
 	}
 	fx := fxArgs(in)
 	err := s.exec(`UPDATE transactions SET date = $1, amount_cents = $2, category_id = $3, description = $4, debt_id = $5, payment_method = $6,
-		card_id = $7, statement_month = $8, cash_date = $9, currency = $11, orig_amount_cents = $12, fx_rate = $13,
+		card_id = $7, statement_month = $8, cash_date = `+statementCash("$7::bigint", "$8::text", "$9::date")+`, currency = $11, orig_amount_cents = $12, fx_rate = $13,
 		occurred_at = CASE WHEN date = $1 THEN occurred_at END WHERE id = $10`,
 		in.Date, in.Amount, in.CategoryID, in.Description, nz(in.DebtID), in.Payment, nz(in.CardID), statementArg(in), cashArg(in), id,
 		fx[0], fx[1], fx[2])
@@ -623,8 +627,12 @@ func (s *Store) Entries(from, to finance.Month) (active, skipped []finance.Entry
 	if err != nil {
 		return nil, nil, err
 	}
-	billProjected(cards, proj)
-	billProjected(cards, skipped)
+	paid, err := s.statementPayDays()
+	if err != nil {
+		return nil, nil, err
+	}
+	billProjected(cards, paid, proj)
+	billProjected(cards, paid, skipped)
 	proj, skipped = inWindow(proj, from, to), inWindow(skipped, from, to)
 	active = append(txs, proj...)
 	rests, err := s.statementRests(cards, from, to, proj)

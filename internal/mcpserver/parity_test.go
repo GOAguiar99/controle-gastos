@@ -37,7 +37,7 @@ func TestParityToolAnnotations(t *testing.T) {
 		"get_investments": "readOnly", "save_asset": "idempotent", "delete_asset": "destructive", "set_investments_module": "idempotent",
 		"get_crypto_balances": "readOnly", "refresh_binance": "idempotent", "set_crypto_adjustment": "idempotent",
 		"list_cash_accounts": "readOnly", "save_cash_account": "idempotent", "delete_cash_account": "destructive",
-		"link_cash_account_open_finance": "idempotent", "set_cash": "write",
+		"link_cash_account_open_finance": "idempotent", "set_cash": "write", "set_statement_paid": "idempotent",
 		"list_open_finance": "readOnly", "preview_open_finance": "readOnly", "sync_open_finance": "idempotent",
 		"import_open_finance": "write", "set_open_finance_bank": "idempotent", "set_open_finance_household": "idempotent",
 		"list_categories": "readOnly", "add_category": "idempotent", "rename_category": "idempotent",

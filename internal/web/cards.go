@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+	"time"
 
 	"controle-gastos/internal/app"
 	"controle-gastos/internal/finance"
@@ -194,6 +195,7 @@ func (s *Server) statementPage(w http.ResponseWriter, r *http.Request) {
 		"Title":      "Fatura " + v.Card.Name + " · " + v.Month.Label(), "V": v,
 		"Prev": v.Month.Add(-1), "Next": v.Month.Add(1), "OpenMonth": v.Card.OpenStatement(s.today()), "Back": statementPath(id, v.Month) + f.query(),
 		"Base": statementPath(id, v.Month), "F": f, "Rows": rows, "Shown": shown, "ShownTotal": shownTotal,
+		"Today": s.today(),
 	})
 }
 
@@ -218,6 +220,32 @@ func (s *Server) setStatementTotal(w http.ResponseWriter, r *http.Request) {
 	msg := "Valor da fatura salvo"
 	if total == 0 {
 		msg = "Valor da fatura removido: vale a soma dos itens"
+	}
+	http.Redirect(w, r, statementPath(id, m)+"&msg="+url.QueryEscape(msg), http.StatusSeeOther)
+}
+
+// setStatementPaid marks a fatura paid on a day (paid early), or clears it.
+func (s *Server) setStatementPaid(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	m := s.statementMonth(r)
+	var paid time.Time
+	if r.FormValue("clear") == "" {
+		if paid, err = finance.ParseDate(r.FormValue("date")); err != nil || paid.IsZero() {
+			badRequest(w, "data inválida")
+			return
+		}
+	}
+	if _, err := svcOf(r).SetStatementPaid(id, m, paid); err != nil {
+		s.fail(w, err)
+		return
+	}
+	msg := "Fatura marcada como paga em " + paid.Format("02/01/2006") + ": sai do caixa nesse dia"
+	if paid.IsZero() {
+		msg = "Pagamento removido: a fatura sai do caixa no vencimento"
 	}
 	http.Redirect(w, r, statementPath(id, m)+"&msg="+url.QueryEscape(msg), http.StatusSeeOther)
 }

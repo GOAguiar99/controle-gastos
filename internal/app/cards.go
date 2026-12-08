@@ -197,6 +197,32 @@ func (s *Service) SetStatementTotal(cardID int64, m finance.Month, cents int64) 
 	return s.Statement(cardID, m)
 }
 
+// SetStatementPaid marks a fatura as paid on day paid (paid early, or on a day
+// other than the due date): its purchases leave the cash that day instead of
+// on the due date. A zero day clears it, back to the due date.
+func (s *Service) SetStatementPaid(cardID int64, m finance.Month, paid time.Time) (StatementView, error) {
+	c, err := s.Card(cardID)
+	if err != nil {
+		return StatementView{}, err
+	}
+	if m == 0 {
+		return StatementView{}, invalid("mês da fatura inválido")
+	}
+	if !paid.IsZero() {
+		paid = finance.DateOnly(paid)
+		if paid.After(s.Today()) {
+			return StatementView{}, invalid("a data do pagamento não pode ser futura: a fatura sai do caixa no vencimento até ser paga")
+		}
+		if paid.Before(c.Closing(m).AddDate(0, -1, 0)) {
+			return StatementView{}, invalid("data do pagamento antes da fatura existir (fecha em %s)", c.Closing(m).Format("02/01/2006"))
+		}
+	}
+	if err := s.st.SetStatementPaid(c, m, paid); err != nil {
+		return StatementView{}, err
+	}
+	return s.Statement(cardID, m)
+}
+
 // StatementView is one fatura with its items.
 type StatementView struct {
 	finance.Statement
@@ -311,7 +337,7 @@ func (s *Service) Statement(cardID int64, m finance.Month) (StatementView, error
 		return v, err
 	}
 	for _, st := range sts {
-		v.Declared, v.HasTotal = st.Declared, st.HasTotal
+		v.Declared, v.HasTotal, v.PaidOn = st.Declared, st.HasTotal, st.PaidOn
 	}
 	v.splitByCategory()
 	return v, nil

@@ -2,6 +2,7 @@ package db
 
 import (
 	"sort"
+	"time"
 
 	"controle-gastos/internal/finance"
 )
@@ -62,8 +63,16 @@ func (s *Store) SaveCard(c finance.CreditCard) (int64, error) {
 	return c.ID, err
 }
 
+// statementCash is the SQL for the cash date of a purchase on statement
+// (card $card, month $month): the day the fatura was paid, if it was marked
+// paid, else the given due date.
+func statementCash(card, month, due string) string {
+	return `COALESCE((SELECT cs.paid_on FROM card_statements cs WHERE cs.card_id = ` + card + ` AND cs.month = ` + month + `), ` + due + `)`
+}
+
 // RedateCard moves the cash date of every purchase on the card to its
-// statement's due date (after the due day changed). Statements are kept.
+// statement's due date (after the due day changed); a fatura marked paid
+// keeps its payment day. Statements are kept.
 func (s *Store) RedateCard(c finance.CreditCard) error {
 	months, err := s.cardStatementMonths(c.ID)
 	if err != nil {
@@ -71,7 +80,7 @@ func (s *Store) RedateCard(c finance.CreditCard) error {
 	}
 	return s.InTx(func(s *Store) error {
 		for _, m := range months {
-			if err := s.exec(`UPDATE transactions SET cash_date = $1 WHERE card_id = $2 AND statement_month = $3`,
+			if err := s.exec(`UPDATE transactions SET cash_date = `+statementCash("$2", "$3", "$1::date")+` WHERE card_id = $2 AND statement_month = $3`,
 				c.Due(m), c.ID, m.String()); err != nil {
 				return err
 			}
@@ -119,10 +128,63 @@ func (s *Store) DeleteCard(id int64) error {
 // (valor cheio); 0 clears it.
 func (s *Store) SetStatementTotal(cardID int64, m finance.Month, cents int64) error {
 	if cents == 0 {
-		return s.exec(`DELETE FROM card_statements WHERE card_id = $1 AND month = $2`, cardID, m.String())
+		return s.InTx(func(s *Store) error {
+			if err := s.exec(`DELETE FROM card_statements WHERE card_id = $1 AND month = $2 AND paid_on IS NULL`, cardID, m.String()); err != nil {
+				return err
+			}
+			return s.exec(`UPDATE card_statements SET total_cents = NULL WHERE card_id = $1 AND month = $2`, cardID, m.String())
+		})
 	}
 	return s.exec(`INSERT INTO card_statements (card_id, month, total_cents) VALUES ($1, $2, $3)
 		ON CONFLICT (ledger_id, card_id, month) DO UPDATE SET total_cents = EXCLUDED.total_cents`, cardID, m.String(), cents)
+}
+
+// SetStatementPaid records the day a statement was paid (paid early) and moves
+// the cash date of its purchases to it; a zero day clears it and they go back
+// to the due date.
+func (s *Store) SetStatementPaid(c finance.CreditCard, m finance.Month, paid time.Time) error {
+	return s.InTx(func(s *Store) error {
+		cash := c.Due(m)
+		if paid.IsZero() {
+			// a row holding only the payment day goes; one with a total keeps it
+			if err := s.exec(`DELETE FROM card_statements WHERE card_id = $1 AND month = $2 AND total_cents IS NULL`, c.ID, m.String()); err != nil {
+				return err
+			}
+			if err := s.exec(`UPDATE card_statements SET paid_on = NULL WHERE card_id = $1 AND month = $2`, c.ID, m.String()); err != nil {
+				return err
+			}
+		} else {
+			cash = paid
+			if err := s.exec(`INSERT INTO card_statements (card_id, month, paid_on) VALUES ($1, $2, $3)
+				ON CONFLICT (ledger_id, card_id, month) DO UPDATE SET paid_on = EXCLUDED.paid_on`, c.ID, m.String(), paid); err != nil {
+				return err
+			}
+		}
+		return s.exec(`UPDATE transactions SET cash_date = $1 WHERE card_id = $2 AND statement_month = $3`, cash, c.ID, m.String())
+	})
+}
+
+// statementPayDays are the payment days of the faturas marked paid.
+func (s *Store) statementPayDays() (map[statementKey]time.Time, error) {
+	rows, err := s.query(`SELECT card_id, month, paid_on FROM card_statements WHERE paid_on IS NOT NULL`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[statementKey]time.Time{}
+	for rows.Next() {
+		var k statementKey
+		var m string
+		var paid time.Time
+		if err := rows.Scan(&k.card, &m, &paid); err != nil {
+			return nil, err
+		}
+		if k.month, err = finance.ParseMonth(m); err != nil {
+			return nil, err
+		}
+		out[k] = paid
+	}
+	return out, rows.Err()
 }
 
 type statementKey struct {
@@ -167,7 +229,7 @@ func (s *Store) Statements(cards map[int64]finance.CreditCard, from, to finance.
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	rows, err = s.query(`SELECT card_id, month, total_cents FROM card_statements WHERE month BETWEEN $1 AND $2`, from.String(), to.String())
+	rows, err = s.query(`SELECT card_id, month, total_cents, paid_on FROM card_statements WHERE month BETWEEN $1 AND $2`, from.String(), to.String())
 	if err != nil {
 		return nil, err
 	}
@@ -175,15 +237,21 @@ func (s *Store) Statements(cards map[int64]finance.CreditCard, from, to finance.
 	for rows.Next() {
 		var k statementKey
 		var m string
-		var total int64
-		if err := rows.Scan(&k.card, &m, &total); err != nil {
+		var total *int64
+		var paid *time.Time
+		if err := rows.Scan(&k.card, &m, &total, &paid); err != nil {
 			return nil, err
 		}
 		if k.month, err = finance.ParseMonth(m); err != nil {
 			return nil, err
 		}
 		st := get(k)
-		st.Declared, st.HasTotal = total, true
+		if total != nil {
+			st.Declared, st.HasTotal = *total, true
+		}
+		if paid != nil {
+			st.PaidOn = finance.DateOnly(*paid)
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -250,8 +318,9 @@ func (s *Store) entries(q string, args ...any) ([]finance.Entry, error) {
 	return out, rows.Err()
 }
 
-// billProjected puts projected card recurrences on their statement.
-func billProjected(cards map[int64]finance.CreditCard, es []finance.Entry) {
+// billProjected puts projected card recurrences on their statement, paid on
+// its due date or on the day it was marked paid.
+func billProjected(cards map[int64]finance.CreditCard, paid map[statementKey]time.Time, es []finance.Entry) {
 	for i := range es {
 		c, ok := cards[es[i].CardID]
 		if !ok || es[i].Payment != finance.Credit {
@@ -261,6 +330,9 @@ func billProjected(cards map[int64]finance.CreditCard, es []finance.Entry) {
 		es[i].Card = c.Name
 		es[i].Statement = c.StatementFor(es[i].Date)
 		es[i].CashDate = c.Due(es[i].Statement)
+		if p, ok := paid[statementKey{c.ID, es[i].Statement}]; ok {
+			es[i].CashDate = finance.DateOnly(p)
+		}
 	}
 }
 
@@ -286,7 +358,7 @@ func (s *Store) statementRests(cards map[int64]finance.CreditCard, from, to fina
 		if !st.HasTotal {
 			continue
 		}
-		if m := finance.MonthOf(st.Card.Due(st.Month)); m < from || m > to {
+		if m := finance.MonthOf(st.PayDay()); m < from || m > to {
 			continue
 		}
 		for _, e := range proj {
