@@ -196,3 +196,66 @@ func ComputeBudgetBreakdown(entries []Entry, m Month, today time.Time) BudgetBre
 	sort.SliceStable(b.Parts, func(i, j int) bool { return b.Parts[i].Amount > b.Parts[j].Amount })
 	return b
 }
+
+// BudgetWeek is one whole Monday–Sunday week of day-to-day purchases against
+// the fixed weekly quota, counted the way ComputeBudget counts them.
+type BudgetWeek struct {
+	Start, End time.Time
+	Quota      int64 // cota fixa: Target × 12 ÷ 52
+	Spent      int64
+	Remaining  int64 // Quota - Spent (negativo = acima da cota)
+	Over       bool
+	Current    bool     // the week of today: Daily stops at today
+	Days       int      // days of the week already lived (7 for a past week)
+	Daily      [7]int64 // purchases per weekday, Monday first
+}
+
+// WeekStartOf is the Monday of t's week.
+func WeekStartOf(t time.Time) time.Time {
+	t = DateOnly(t)
+	return t.AddDate(0, 0, -((int(t.Weekday()) + 6) % 7))
+}
+
+// BudgetWeeks is n whole weeks, newest first, the first being the week of
+// last (never past today's week). Purchases after today do not count yet.
+func BudgetWeeks(entries []Entry, target int64, last, today time.Time, n int) []BudgetWeek {
+	today = DateOnly(today)
+	cur := WeekStartOf(today)
+	ws := WeekStartOf(last)
+	if ws.After(cur) {
+		ws = cur
+	}
+	weeks := make([]BudgetWeek, n)
+	idx := map[time.Time]int{}
+	for i := range weeks {
+		s := ws.AddDate(0, 0, -7*i)
+		w := BudgetWeek{Start: s, End: s.AddDate(0, 0, 6), Quota: WeekQuota(target), Days: 7}
+		if s.Equal(cur) {
+			w.Current = true
+			w.Days = int(today.Sub(s).Hours()/24) + 1
+		}
+		weeks[i] = w
+		idx[s] = i
+	}
+	for _, e := range entries {
+		if !e.Variable() || e.Projected {
+			continue
+		}
+		d := DateOnly(e.Date)
+		if d.After(today) {
+			continue
+		}
+		i, ok := idx[WeekStartOf(d)]
+		if !ok {
+			continue
+		}
+		v := budgetAmount(e)
+		weeks[i].Spent += v
+		weeks[i].Daily[(int(d.Weekday())+6)%7] += v
+	}
+	for i := range weeks {
+		weeks[i].Remaining = weeks[i].Quota - weeks[i].Spent
+		weeks[i].Over = weeks[i].Remaining < 0
+	}
+	return weeks
+}

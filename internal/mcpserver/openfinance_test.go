@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"controle-gastos/internal/app"
+	"controle-gastos/internal/finance"
 )
 
 type fakeOF struct{}
@@ -101,4 +102,26 @@ func TestBudgetTools(t *testing.T) {
 		t.Fatalf("budget: %+v", b)
 	}
 	call(t, cs, "set_budget", map[string]any{"monthly_amount": -1}, nil, true)
+
+	// week by week, going back
+	cs, svc := connect(t)
+	if _, err := svc.AddTx(app.TxIn{Kind: finance.Expense, Date: time.Date(2026, 11, 11, 0, 0, 0, 0, time.UTC), Amount: 200000,
+		Category: app.CategoryRef{Name: "Alimentação"}, Payment: finance.Pix}); err != nil {
+		t.Fatal(err)
+	}
+	var w budgetWeeksOut
+	call(t, cs, "get_budget_weeks", nil, &w, false)
+	if w.Set || len(w.Weeks) != 0 {
+		t.Fatalf("no target yet: %+v", w)
+	}
+	call(t, cs, "set_budget", map[string]any{"monthly_amount": 5200}, nil, false)
+	call(t, cs, "get_budget_weeks", map[string]any{"weeks": 3}, &w, false)
+	if len(w.Weeks) != 2 /* nothing before 09/11 */ || !w.Weeks[0].Current || w.Weeks[0].WeekStart != "2026-11-16" || len(w.Weeks[0].Daily) != 1 {
+		t.Fatalf("weeks: %+v", w)
+	}
+	if p := w.Weeks[1]; p.WeekStart != "2026-11-09" || p.Spent.Cents != 200000 || !p.Over || p.Remaining.Cents != 120000-200000 || len(p.Daily) != 7 || p.Daily[2] != 2000 {
+		t.Fatalf("last week: %+v", p)
+	}
+	call(t, cs, "get_budget_weeks", map[string]any{"week": "2026-11-30"}, nil, true)
+	call(t, cs, "get_budget_weeks", map[string]any{"weeks": 60}, nil, true)
 }

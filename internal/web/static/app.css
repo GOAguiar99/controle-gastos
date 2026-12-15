@@ -1184,6 +1184,23 @@ dialog.dlg h2 { margin: 0 0 8px; font-size: 1.1rem; }
 .budget-cats .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .budget-sum { margin-top: 12px; }
 
+/* Orçamento: semanas anteriores */
+#orcamento { scroll-margin-top: 64px; } /* the sticky top bar would hide the week opened by a link */
+.week-nav { display: flex; align-items: center; gap: 6px; }
+.week-step { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; color: var(--link); text-decoration: none; font-size: 1.05rem; line-height: 1; }
+.week-step:hover, .week-step:focus-visible { background: var(--soft); }
+.week-step.off { color: var(--line); }
+.week-list { list-style: none; padding: 0; margin: 10px 0 0; }
+.week-list li { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(80px, 1.2fr) auto minmax(120px, auto); align-items: center; gap: 4px 14px; padding: 6px 4px; border-bottom: 1px solid var(--soft); }
+.week-list li.sel { background: var(--soft); border-radius: 6px; }
+.week-list li.sel a { font-weight: 600; }
+.week-list .meter { margin: 0; }
+.week-list .num { font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+@media (max-width: 600px) {
+  .week-list li { grid-template-columns: 1fr auto; }
+  .week-list .meter { grid-column: 1 / -1; order: 3; }
+}
+
 /* Perfil → Categorias */
 .cat-table td { vertical-align: top; }
 .cat-table .cat-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }

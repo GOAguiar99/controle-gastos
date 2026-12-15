@@ -79,10 +79,12 @@
       var names = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'];
       var dayQuota = b.weekQuota / 7;
       var week = b.week.map(function (y, i) { return i > b.weekToday ? null : y; });
+      var hot = b.weekPast ? -1 : b.weekToday; // a past week has no "today"
+      var solid = function (i) { return b.weekPast || i === hot; };
       new Chart(cw, {
         data: { labels: names, datasets: [
           { type: 'bar', data: week, borderRadius: 3, borderSkipped: 'start', barPercentage: .7, categoryPercentage: 1, minBarLength: 2,
-            backgroundColor: week.map(function (y, i) { var c = y > dayQuota ? C.expense : C.card; return i === b.weekToday ? c : c + '8c'; }) },
+            backgroundColor: week.map(function (y, i) { var c = y > dayQuota ? C.expense : C.card; return solid(i) ? c : c + '8c'; }) },
           { type: 'line', data: names.map(function () { return dayQuota; }), borderColor: C.muted, borderWidth: 1, borderDash: [3, 3], pointRadius: 0, pointHitRadius: 0 }
         ] },
         options: {
@@ -90,7 +92,7 @@
             callbacks: { title: function (it) { var dt = new Date(ws); dt.setDate(ws.getDate() + it[0].dataIndex); return it[0].label + ' ' + dt.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }); },
               label: function (ctx) { return money(ctx.parsed.y); } } } },
           scales: { x: { display: true, grid: { display: false }, border: { display: false }, ticks: { font: { size: 10 }, padding: 0,
-            color: function (ctx) { return ctx.index === b.weekToday ? C.card : C.muted; } } }, y: { display: false, beginAtZero: true, suggestedMax: dayQuota * 1.4 } }
+            color: function (ctx) { return ctx.index === hot ? C.card : C.muted; } } }, y: { display: false, beginAtZero: true, suggestedMax: dayQuota * 1.4 } }
         }
       });
     }

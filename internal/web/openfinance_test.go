@@ -216,3 +216,40 @@ func TestHomeBudgetAndNav(t *testing.T) {
 		t.Error("the budget followed the month selector")
 	}
 }
+
+func TestHomeBudgetWeeks(t *testing.T) {
+	ts, client, env := newTestServer(t)
+	env.mustLogin(t, client, anaUser)
+	post(t, client, ts.URL+"/config/orcamento", url.Values{"budget": {"5.200,00"}, "back": {"/"}}, http.StatusSeeOther) // R$ 1.200 a week
+	post(t, client, ts.URL+"/lancamentos", url.Values{"kind": {"expense"}, "date": {"2026-11-03"}, "amount": {"100,00"}, "new_category": {"Mercado"}}, http.StatusSeeOther)
+	post(t, client, ts.URL+"/lancamentos", url.Values{"kind": {"expense"}, "date": {"2026-11-11"}, "amount": {"1.500,00"}, "new_category": {"Mercado"}}, http.StatusSeeOther)
+
+	// this week: back arrow to last week, no forward arrow, the history list
+	home := string(mustGet(t, client, ts.URL+"/"))
+	for _, want := range []string{`href="/?semana=2026-11-09#orcamento"`, "Semanas anteriores", "09/11–15/11", string(brl(30000)) + " acima"} {
+		if !strings.Contains(home, want) {
+			t.Errorf("home: missing %q", want)
+		}
+	}
+	if strings.Contains(home, `aria-label="Próxima semana"`) || strings.Contains(home, "encerrada") {
+		t.Error("this week has no next week")
+	}
+	// a past week (any day of it): closed, with both arrows and the way back
+	wk := string(mustGet(t, client, ts.URL+"/?semana=2026-11-12"))
+	for _, want := range []string{"09/11–15/11", "encerrada", `href="/?semana=2026-11-16#orcamento"`, `href="/?semana=2026-11-02#orcamento"`, "voltar a esta semana", `id="orc-semanas" open`} {
+		if !strings.Contains(wk, want) {
+			t.Errorf("past week: missing %q", want)
+		}
+	}
+	// the first week with purchases: nothing to go back to
+	wk = string(mustGet(t, client, ts.URL+"/?semana=2026-11-05"))
+	if !strings.Contains(wk, "02/11–08/11") || !strings.Contains(wk, "sobrou") || strings.Contains(wk, `aria-label="Semana anterior"`) || strings.Contains(wk, "2026-10-26") {
+		t.Error("first week: should not go back")
+	}
+	// a future or broken week falls back to this one
+	for _, q := range []string{"2027-01-04", "abc"} {
+		if p := string(mustGet(t, client, ts.URL+"/?semana="+q)); !strings.Contains(p, "16/11–22/11") || strings.Contains(p, "encerrada") {
+			t.Errorf("semana=%s: not this week", q)
+		}
+	}
+}

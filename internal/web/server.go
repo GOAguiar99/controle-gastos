@@ -540,6 +540,7 @@ var funcs = template.FuncMap{
 	},
 	"newCard":  func() finance.CreditCard { return finance.CreditCard{} },
 	"monthURL": monthURL,
+	"weekURL":  weekURL,
 	"useText":  app.UseText,
 	"dict": func(kv ...any) map[string]any {
 		m := map[string]any{}

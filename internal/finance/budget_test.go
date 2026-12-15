@@ -137,3 +137,31 @@ func TestBudgetDailySeries(t *testing.T) {
 		t.Fatalf("past: %v %v", p.Daily, p.WeekDaily)
 	}
 }
+
+func TestBudgetWeeksGoesBack(t *testing.T) {
+	const target = 800000
+	es := []Entry{
+		spend("2026-11-16", 10000),  // two weeks before
+		spend("2026-11-29", 200000), // Sunday of last week: over the quota
+		spend("2026-11-30", 20000),  // this week
+		spend("2026-12-02", 5000),   // after today: not yet
+		{Kind: Expense, Date: day("2026-11-24"), Amount: 99999, Fixed: true},                       // fixed bill: out
+		{Kind: Expense, Date: day("2026-11-25"), Amount: 30000, InstallmentN: 1, InstallmentOf: 3}, // parcelled: whole
+	}
+	ws := BudgetWeeks(es, target, day("2026-12-25"), day("2026-12-01"), 3) // a future week clamps to today's
+	if len(ws) != 3 || !ws[0].Start.Equal(day("2026-11-30")) || !ws[2].Start.Equal(day("2026-11-16")) {
+		t.Fatalf("weeks: %+v", ws)
+	}
+	if w := ws[0]; !w.Current || w.Days != 2 || w.Spent != 20000 || w.Daily[0] != 20000 || w.Over {
+		t.Fatalf("this week: %+v", w)
+	}
+	if w := ws[1]; w.Current || w.Days != 7 || w.Spent != 290000 || w.Daily[6] != 200000 || w.Daily[2] != 90000 || !w.Over || w.Remaining != 184615-290000 {
+		t.Fatalf("last week: %+v", w)
+	}
+	if w := ws[2]; w.Spent != 10000 || !w.End.Equal(day("2026-11-22")) {
+		t.Fatalf("two weeks before: %+v", w)
+	}
+	if !WeekStartOf(day("2026-12-06")).Equal(day("2026-11-30")) {
+		t.Fatal("Sunday belongs to the week that started on Monday")
+	}
+}

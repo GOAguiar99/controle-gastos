@@ -66,3 +66,49 @@ func (t *tools) setBudget(ctx context.Context, req *mcp.CallToolRequest, in setB
 	}
 	return t.getBudget(ctx, req, budgetIn{})
 }
+
+type budgetWeeksIn struct {
+	Week  string `json:"week,omitempty" jsonschema:"qualquer dia da semana mais recente a mostrar, AAAA-MM-DD; padrão: esta semana"`
+	Weeks int    `json:"weeks,omitempty" jsonschema:"quantas semanas voltar, 1 a 52; padrão 8"`
+}
+
+type budgetWeekOut struct {
+	WeekStart string    `json:"week_start" jsonschema:"segunda-feira"`
+	WeekEnd   string    `json:"week_end" jsonschema:"domingo"`
+	Limit     moneyOut  `json:"limit" jsonschema:"cota fixa da semana: meta × 12 ÷ 52 (pela meta atual)"`
+	Spent     moneyOut  `json:"spent"`
+	Remaining moneyOut  `json:"remaining" jsonschema:"cota menos compras (negativo = acima da cota)"`
+	Over      bool      `json:"over"`
+	Current   bool      `json:"current" jsonschema:"a semana de hoje (ainda em andamento)"`
+	Daily     []float64 `json:"daily_brl" jsonschema:"compras por dia, em reais, de segunda até domingo (ou até hoje na semana atual)"`
+}
+
+type budgetWeeksOut struct {
+	Set   bool            `json:"set" jsonschema:"a carteira tem meta; false = orçamento desligado (set_budget)"`
+	Weeks []budgetWeekOut `json:"weeks,omitempty" jsonschema:"da mais recente para a mais antiga"`
+}
+
+func (t *tools) getBudgetWeeks(ctx context.Context, _ *mcp.CallToolRequest, in budgetWeeksIn) (*mcp.CallToolResult, budgetWeeksOut, error) {
+	wk, err := date(in.Week)
+	if err != nil {
+		return nil, budgetWeeksOut{}, err
+	}
+	n := in.Weeks
+	if n == 0 {
+		n = 8
+	}
+	v, err := t.svcFor(ctx).BudgetWeeks(wk, n)
+	if err != nil {
+		return nil, budgetWeeksOut{}, toolErr(err)
+	}
+	out := budgetWeeksOut{Set: v.Set}
+	for _, w := range v.Weeks {
+		o := budgetWeekOut{WeekStart: w.Start.Format("2006-01-02"), WeekEnd: w.End.Format("2006-01-02"),
+			Limit: money(w.Quota), Spent: money(w.Spent), Remaining: money(w.Remaining), Over: w.Over, Current: w.Current}
+		for _, c := range w.Daily[:w.Days] {
+			o.Daily = append(o.Daily, float64(c)/100)
+		}
+		out.Weeks = append(out.Weeks, o)
+	}
+	return nil, out, nil
+}

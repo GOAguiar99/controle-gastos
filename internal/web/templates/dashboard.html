@@ -13,22 +13,28 @@
 </section>
 {{end}}
 
-<section class="home-block" aria-labelledby="orc-t">
+<section class="home-block" id="orcamento" aria-labelledby="orc-t">
   <div class="block-head">
     <h2 id="orc-t">Orçamento <span class="muted">· compras</span></h2>
     <span class="hint">pela data da compra; no cartão, antes da fatura</span>
   </div>
   {{with .Budget}}{{if .Set}}
   <div class="budget-hero">
-    <article class="card budget-week{{if .WeekOver}} over{{end}}">
-      <span class="kpi-label">Semana <small class="muted">{{dm .WeekStart}}–{{dm .WeekEnd}}</small></span>
-      {{if .WeekOver}}<strong class="budget-big negc">{{brl (abs .WeekRemaining)}} <small>acima</small></strong>
-      {{else}}<strong class="budget-big">{{brl .WeekRemaining}} <small>resta</small></strong>{{end}}
-      <span class="kpi-sub">gasto {{brl .WeekSpent}} de {{brl .WeekQuota}}</span>
-      <div class="meter{{if .WeekOver}} over{{end}}"><span style="width: {{barPct .WeekSpent .WeekQuota}}%"></span></div>
+    {{with $.BudWeeks}}{{$w := .Week}}
+    <article class="card budget-week{{if $w.Over}} over{{end}}{{if not $w.Current}} past{{end}}">
+      <span class="kpi-label week-nav">
+        {{if .Prev.IsZero}}<span class="week-step off" aria-hidden="true">‹</span>{{else}}<a class="week-step" href="{{weekURL .Prev}}" aria-label="Semana anterior" title="Semana anterior">‹</a>{{end}}
+        <span>Semana <small class="muted">{{dm $w.Start}}–{{dm $w.End}}</small>{{if not $w.Current}} <small class="muted">· encerrada</small>{{end}}</span>
+        {{if not .Next.IsZero}}<a class="week-step" href="{{weekURL .Next}}" aria-label="Próxima semana" title="Próxima semana">›</a>{{end}}
+      </span>
+      {{if $w.Over}}<strong class="budget-big negc">{{brl (abs $w.Remaining)}} <small>acima</small></strong>
+      {{else}}<strong class="budget-big">{{brl $w.Remaining}} <small>{{if $w.Current}}resta{{else}}sobrou{{end}}</small></strong>{{end}}
+      <span class="kpi-sub">gasto {{brl $w.Spent}} de {{brl $w.Quota}}{{if not $w.Current}} · <a href="/#orcamento">voltar a esta semana</a>{{end}}</span>
+      <div class="meter{{if $w.Over}} over{{end}}"><span style="width: {{barPct $w.Spent $w.Quota}}%"></span></div>
       <div class="spark week-bars" aria-hidden="true"><canvas id="chartWeek"></canvas></div>
       <p class="sr-only">Compras por dia da semana, de segunda a domingo; a linha marca a cota diária média.</p>
     </article>
+    {{end}}
     <article class="card budget-month{{if neg .Remaining}} over{{end}}">
       <span class="kpi-label">Compras de {{.Month.LongLabel}} <button type="button" class="link small" data-dialog-open="dlg-meta" title="Mudar a meta">meta {{brl .Target}}</button></span>
       {{if neg .Remaining}}<strong class="budget-big negc">{{brl (abs .Remaining)}} <small>acima</small></strong>
@@ -39,6 +45,20 @@
       <span class="kpi-sub{{if .Over}} warn-text{{end}}"><span class="legend-dash" aria-hidden="true"></span>ritmo da meta · Projeção {{brl .Projected}}{{if .Over}} · passa da meta{{end}}</span>
     </article>
   </div>
+  {{with $.BudWeeks}}{{if gt (len .Weeks) 1}}
+  <details class="card budget-how budget-weeks" id="orc-semanas"{{if $.WeekPicked}} open{{end}}>
+    <summary>Semanas anteriores <span class="muted">· {{len .Weeks}} semanas até {{dm .Week.End}}</span></summary>
+    <ul class="week-list">
+      {{range $i, $w := .Weeks}}<li class="{{if eq $i 0}}sel{{end}}{{if $w.Over}} over{{end}}">
+        <a href="{{if $w.Current}}/#orcamento{{else}}{{weekURL $w.Start}}{{end}}"{{if eq $i 0}} aria-current="true"{{end}}>{{dm $w.Start}}–{{dm $w.End}}{{if $w.Current}} <small class="muted">esta semana</small>{{end}}</a>
+        <div class="meter{{if $w.Over}} over{{end}}"><span style="width: {{barPct $w.Spent $w.Quota}}%"></span></div>
+        <span class="num">{{brl $w.Spent}} <small class="muted">de {{brl $w.Quota}}</small></span>
+        <span class="num{{if $w.Over}} negc{{end}}">{{if $w.Over}}{{brl (abs $w.Remaining)}} acima{{else}}{{brl $w.Remaining}} {{if $w.Current}}resta{{else}}sobrou{{end}}{{end}}</span>
+      </li>{{end}}
+    </ul>
+    <p class="hint">Cada semana vai de segunda a domingo, com a cota pela meta de hoje ({{brl $.Budget.Target}} por mês). Clique numa semana para ver os dias dela.</p>
+  </details>
+  {{end}}{{end}}
   {{with $.BudHow}}
   <details class="card budget-how" id="orc-how">
     <summary>Como calculamos <span class="muted">· quais categorias contam</span></summary>
