@@ -105,6 +105,8 @@ func (t *tools) register(s *mcp.Server) {
 		Description: "Cria (sem id) ou altera (com id; envie todos os campos) um bem do patrimônio que não é caixa nem cripto (apartamento, carro, terreno...): nome, valor em reais numa data (padrão hoje, nunca no futuro) e valorização % ao ano (negativa para o que perde valor). O valor de hoje é estimado pela taxa. Não entra no caixa."}, t.saveAsset)
 	addTool(s, &mcp.Tool{Name: "delete_asset", Annotations: destructive,
 		Description: "Exclui um bem do patrimônio (get_investments lista os ids). Irreversível."}, t.deleteAsset)
+	addTool(s, &mcp.Tool{Name: "get_budget_weeks", Annotations: readOnly,
+		Description: "Histórico do orçamento semana a semana (segunda a domingo), da mais recente para a mais antiga: cota fixa (meta × 12 ÷ 52, pela meta atual), compras do dia a dia, quanto sobrou ou passou e as compras de cada dia. Conta como get_budget. Para \"como fui nas últimas semanas?\" ou uma semana passada."}, t.getBudgetWeeks)
 	addTool(s, &mcp.Tool{Name: "set_budget", Annotations: idempotent,
 		Description: "Define a meta mensal do gasto do dia a dia da carteira (vale para todos que a compartilham); 0 desliga o orçamento. Só quando o usuário pedir."}, t.setBudget)
 	addTool(s, &mcp.Tool{Name: "update_transaction", Annotations: idempotent,

@@ -2,6 +2,7 @@ package app
 
 import (
 	"testing"
+	"time"
 
 	"controle-gastos/internal/finance"
 )
@@ -43,4 +44,44 @@ func TestBudgetService(t *testing.T) {
 	if !past.Closed || past.Spent != 0 {
 		t.Fatalf("october: %+v", past)
 	}
+}
+
+func TestBudgetWeeksService(t *testing.T) {
+	s := newSvc(t) // today: 2026-11-16 (Monday)
+	if v, err := s.BudgetWeeks(time.Time{}, 8); err != nil || v.Set {
+		t.Fatalf("no target: %+v %v", v, err)
+	}
+	if err := s.SetBudget(520000); err != nil { // R$ 1.200 a week
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		date  string
+		cents int64
+	}{{"2026-11-02", 30000}, {"2026-11-12", 150000}, {"2026-11-16", 10000}} {
+		if _, err := s.AddTx(TxIn{Kind: finance.Expense, Date: d(c.date), Amount: c.cents, Category: CategoryRef{Name: "Alimentação"}, Payment: finance.Pix}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	v, err := s.BudgetWeeks(time.Time{}, 3)
+	if err != nil || !v.Set || len(v.Weeks) != 3 {
+		t.Fatalf("weeks: %+v %v", v, err)
+	}
+	if w := v.Week(); !w.Current || w.Spent != 10000 || !v.Next.IsZero() || !v.Prev.Equal(d("2026-11-09")) {
+		t.Fatalf("this week: %+v %+v", w, v)
+	}
+	if w := v.Weeks[1]; w.Spent != 150000 || !w.Over || w.Quota != 120000 {
+		t.Fatalf("last week: %+v", w)
+	}
+	// going back: a Thursday picks its whole week; the first week has no Prev
+	v, err = s.BudgetWeeks(d("2026-11-05"), 1)
+	if err != nil || v.Week().Spent != 30000 || !v.Week().Start.Equal(d("2026-11-02")) || !v.Prev.IsZero() || !v.Next.Equal(d("2026-11-09")) {
+		t.Fatalf("first week: %+v %v", v, err)
+	}
+	if v, _ := s.BudgetWeeks(time.Time{}, 8); len(v.Weeks) != 3 { // nothing before 02/11
+		t.Fatalf("weeks before the first purchase: %d", len(v.Weeks))
+	}
+	_, err = s.BudgetWeeks(d("2026-11-23"), 1)
+	mustInvalid(t, err, "semana futura")
+	_, err = s.BudgetWeeks(time.Time{}, 53)
+	mustInvalid(t, err, "número de semanas")
 }

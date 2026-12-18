@@ -159,6 +159,16 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	// the budget's weeks: the chosen one (?semana=, this week by default) and the ones before it
+	weekSel, _ := finance.ParseDate(r.URL.Query().Get("semana"))
+	weeks, err := svcOf(r).BudgetWeeks(weekSel, budgetHistWeeks)
+	if app.IsValidation(err) { // a future or broken date: this week
+		weeks, err = svcOf(r).BudgetWeeks(time.Time{}, budgetHistWeeks)
+	}
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	var budHow page // how the budget is computed, with the categories that count
 	if budget.Set {
 		bd, err := svcOf(r).BudgetBreakdown(0)
@@ -226,6 +236,9 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 	}
 	if budget.Set {
 		cd.Bud = newBudChart(budget.Budget)
+		if weeks.Set {
+			cd.Bud.setWeek(weeks.Week())
+		}
 	}
 	for _, p := range flow.Points {
 		cd.FlowX = append(cd.FlowX, p.Date.Format("2006-01-02"))
@@ -264,6 +277,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 
 	s.render(w, r, "dashboard", page{
 		"Title": "Início", "Month": sel, "Prev": sel.Add(-1), "Next": sel.Add(1), "Current": cur, "Welcome": !hasData, "Budget": budget, "BudHow": budHow,
+		"BudWeeks": weeks, "WeekPicked": !weekSel.IsZero(),
 		"Today": today, "Sum": selSum, "HasCards": svcOf(r).CardsEnabled(), "Snap": o.Snapshot, "Flow": flow, "Cash": o.Cash,
 		"FlowRows": rows, "PastTot": pastTot, "NextTot": nextTot,
 		"PastN": len(pastRows), "NextN": len(nextRows),
@@ -294,6 +308,7 @@ type budChart struct {
 	WeekQuota float64    `json:"weekQuota"`
 	WeekToday int        `json:"weekToday"` // today's weekday, Monday = 0
 	WeekStart string     `json:"weekStart"` // YYYY-MM-DD
+	WeekPast  bool       `json:"weekPast"`  // a week already over: no day stands out
 }
 
 func newBudChart(b finance.Budget) *budChart {
@@ -311,6 +326,21 @@ func newBudChart(b finance.Budget) *budChart {
 	}
 	return c
 }
+
+// budgetHistWeeks is how many weeks the home page's budget history lists.
+const budgetHistWeeks = 8
+
+// setWeek draws week w in the week chart instead of today's week.
+func (c *budChart) setWeek(w finance.BudgetWeek) {
+	for i, v := range w.Daily {
+		c.Week[i] = reais(v)
+	}
+	c.WeekQuota, c.WeekStart, c.WeekToday = reais(w.Quota), w.Start.Format("2006-01-02"), w.Days-1
+	c.WeekPast = !w.Current
+}
+
+// weekURL is the home page on budget week ws.
+func weekURL(ws time.Time) string { return "/?semana=" + ws.Format("2006-01-02") + "#orcamento" }
 
 // comBar is one stacked bar series of the monthly flow chart.
 type comBar struct {

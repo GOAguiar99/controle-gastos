@@ -1,6 +1,10 @@
 package app
 
-import "controle-gastos/internal/finance"
+import (
+	"time"
+
+	"controle-gastos/internal/finance"
+)
 
 // budgetSetting is the wallet's monthly target for day-to-day spending, in
 // cents (0 = no budget). Shared by everyone in the wallet.
@@ -54,4 +58,64 @@ func (s *Service) Budget(m finance.Month) (BudgetView, error) {
 		baseline = fb.Average
 	}
 	return BudgetView{Budget: finance.ComputeBudget(es, target, today, baseline), Set: true}, nil
+}
+
+// maxBudgetWeeks bounds how many weeks one history read returns.
+const maxBudgetWeeks = 52
+
+// BudgetWeeksView is the budget week by week, going back from a chosen week.
+type BudgetWeeksView struct {
+	Set   bool
+	Weeks []finance.BudgetWeek // newest first; Weeks[0] is the chosen week
+	// Prev and Next are the Mondays of the weeks around the chosen one; Next is
+	// zero on today's week, Prev is zero before the first transaction.
+	Prev, Next time.Time
+}
+
+// Week is the chosen week.
+func (v BudgetWeeksView) Week() finance.BudgetWeek { return v.Weeks[0] }
+
+// BudgetWeeks is up to n weeks of the budget (1–52), newest first, ending
+// with the week of `week` (zero = this week); weeks before the first
+// transaction are left out. Every week uses today's monthly target:
+// the app does not keep the target's history.
+func (s *Service) BudgetWeeks(week time.Time, n int) (BudgetWeeksView, error) {
+	if n < 1 || n > maxBudgetWeeks {
+		return BudgetWeeksView{}, invalid("número de semanas inválido (1 a 52)")
+	}
+	target := s.BudgetTarget()
+	if target <= 0 {
+		return BudgetWeeksView{}, nil
+	}
+	today := s.Today()
+	cur := finance.WeekStartOf(today)
+	if week.IsZero() {
+		week = today
+	}
+	ws := finance.WeekStartOf(week)
+	if ws.After(cur) {
+		return BudgetWeeksView{}, invalid("semana futura: o orçamento só tem semanas até hoje")
+	}
+	from := ws.AddDate(0, 0, -7*(n-1))
+	es, _, err := s.st.Entries(finance.MonthOf(from), finance.MonthOf(ws.AddDate(0, 0, 6)))
+	if err != nil {
+		return BudgetWeeksView{}, err
+	}
+	v := BudgetWeeksView{Set: true, Weeks: finance.BudgetWeeks(es, target, ws, today, n)}
+	if ws.Before(cur) {
+		v.Next = ws.AddDate(0, 0, 7)
+	}
+	first, ok, err := s.st.FirstTxDate()
+	if err != nil {
+		return BudgetWeeksView{}, err
+	}
+	if ok && finance.WeekStartOf(first).Before(ws) {
+		v.Prev = ws.AddDate(0, 0, -7)
+	}
+	// weeks before the first transaction say nothing: list only the chosen one
+	fw := finance.WeekStartOf(first)
+	for len(v.Weeks) > 1 && (!ok || v.Weeks[len(v.Weeks)-1].Start.Before(fw)) {
+		v.Weeks = v.Weeks[:len(v.Weeks)-1]
+	}
+	return v, nil
 }

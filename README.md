@@ -58,8 +58,11 @@ de compras anteriores ao app não contam). Fora da conta: contas fixas e recorr�
 categoria Reforma. Cada semana de segunda a domingo (inteira, mesmo cruzando o mês) tem uma **cota fixa** de
 meta × 12 ÷ 52; uma semana ruim não zera as seguintes, e o mês mostra à parte quanto passou da meta e a projeção.
 
-No Início, o bloco "Orçamento · compras" é sempre a semana e o mês atuais; o bloco "Caixa" segue o mês escolhido e conta
-o cartão no mês em que a fatura vence. Cálculo em `internal/finance/budget.go`.
+No Início, o bloco "Orçamento · compras" abre na semana e no mês atuais; o bloco "Caixa" segue o mês escolhido e conta
+o cartão no mês em que a fatura vence. As setas ‹ › do cartão da semana voltam semana a semana (`/?semana=AAAA-MM-DD`), e
+"Semanas anteriores" lista as 8 semanas até a escolhida, com quanto sobrou ou passou da cota (a partir da semana do
+primeiro lançamento). Toda semana usa a meta de hoje: o app não guarda o histórico da meta. No MCP, `get_budget_weeks`.
+Cálculo em `internal/finance/budget.go`.
 
 ## Open Finance (Pluggy)
 
