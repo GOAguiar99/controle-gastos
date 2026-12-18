@@ -18,10 +18,12 @@ groups:
           summary: "O Alloy não consegue ler as métricas do app há 5 min (processo parado ou travado)"
 
       - alert: LatenciaP95Alta
-        # p95 de todas as rotas acima de 500 ms por 10 min, só com tráfego mínimo (amostra pequena engana)
+        # p95 de todas as rotas acima de 500 ms por 10 min, só com tráfego mínimo (amostra pequena engana).
+        # Fora: requisições barradas e streams SSE do MCP ("(stream)"), que ficam abertos minutos de
+        # propósito; a latência das ferramentas MCP tem métrica própria (cg_mcp_tool_duration_seconds).
         expr: |
-          histogram_quantile(0.95, sum by (le) (rate(cg_http_request_duration_seconds_bucket{route!="rejected"}[5m]))) > 0.5
-          and sum(rate(cg_http_request_duration_seconds_count[5m])) > 0.05
+          histogram_quantile(0.95, sum by (le) (rate(cg_http_request_duration_seconds_bucket{route!~"rejected|.* \\(stream\\)"}[5m]))) > 0.5
+          and sum(rate(cg_http_request_duration_seconds_count{route!~".* \\(stream\\)"}[5m])) > 0.05
         for: 10m
         labels: {severity: warning}
         annotations:
