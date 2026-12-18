@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -68,6 +69,8 @@ func CountAudit(event string) { auditEvents.WithLabelValues(event).Inc() }
 const (
 	RouteUnmatched = "unmatched" // no route (404/405 from the mux)
 	RouteRejected  = "rejected"  // stopped by middleware before the mux (rate limit, CSRF)
+	// StreamSuffix marks responses served as text/event-stream (long-lived by design).
+	StreamSuffix = " (stream)"
 )
 
 type routeKey struct{}
@@ -96,6 +99,12 @@ func Instrument(next http.Handler) http.Handler {
 		case label == "":
 			label = RouteUnmatched
 		}
+		if sw.stream {
+			// a server-sent-events stream (MCP subscriptions/listen) stays open for
+			// minutes by design: keep it out of the route's latency, or the p95
+			// alert fires whenever an MCP client is connected
+			label += StreamSuffix
+		}
 		httpDuration.WithLabelValues(label, strconv.Itoa(sw.code)).Observe(time.Since(start).Seconds())
 	})
 }
@@ -117,23 +126,31 @@ type statusWriter struct {
 	http.ResponseWriter
 	code    int
 	written bool
+	stream  bool // response is text/event-stream
+}
+
+// headersSent records what the response headers say, once, when they go out.
+func (w *statusWriter) headersSent(code int) {
+	if w.written {
+		return
+	}
+	w.code, w.written = code, true
+	w.stream = strings.HasPrefix(w.Header().Get("Content-Type"), "text/event-stream")
 }
 
 func (w *statusWriter) WriteHeader(code int) {
-	if !w.written {
-		w.code, w.written = code, true
-	}
+	w.headersSent(code)
 	w.ResponseWriter.WriteHeader(code)
 }
 
 func (w *statusWriter) Write(b []byte) (int, error) {
-	w.written = true
+	w.headersSent(http.StatusOK)
 	return w.ResponseWriter.Write(b)
 }
 
 func (w *statusWriter) Flush() {
 	if f, ok := w.ResponseWriter.(http.Flusher); ok {
-		w.written = true
+		w.headersSent(http.StatusOK)
 		f.Flush()
 	}
 }

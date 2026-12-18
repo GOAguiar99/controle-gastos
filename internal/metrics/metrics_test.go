@@ -56,6 +56,33 @@ func TestInstrumentLabelsByPatternNotURL(t *testing.T) {
 	}
 }
 
+// SSE streams (MCP subscriptions/listen) are long-lived by design and must not
+// share a label with the route's normal requests, or they inflate its p95.
+func TestStreamsGetTheirOwnLabel(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/sse/{token}", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Has("listen") {
+			w.Header().Set("Content-Type", "text/event-stream")
+			w.(http.Flusher).Flush()
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte("{}"))
+	})
+	h := Instrument(Route(mux))
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("POST", "/sse/x", nil))
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("POST", "/sse/x?listen", nil))
+	out := scrape(t)
+	for _, want := range []string{
+		`cg_http_request_duration_seconds_count{code="200",route="/sse/{token}"} 1`,
+		`cg_http_request_duration_seconds_count{code="200",route="/sse/{token} (stream)"} 1`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("faltou %s", want)
+		}
+	}
+}
+
 func TestToolAndAuditCounters(t *testing.T) {
 	ObserveTool("get_overview", "ok", 10*time.Millisecond)
 	ObserveTool("add_transactions", "invalid", time.Millisecond)
