@@ -30,7 +30,14 @@ if ! command -v caddy >/dev/null; then
   curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' > /etc/apt/sources.list.d/caddy-stable.list
   apt-get update && apt-get install -y caddy
 fi
-sed "s/seu-subdominio.duckdns.org/$DOMAIN/" Caddyfile > /etc/caddy/Caddyfile
+# Only replace the Caddyfile the package ships: an edited one may serve other
+# sites or old domains, and overwriting it would take them offline.
+caddyfile=/etc/caddy/Caddyfile
+if [ ! -f "$caddyfile" ] || dpkg-query -W -f='${Conffiles}\n' caddy | grep -qF "$caddyfile $(md5sum < "$caddyfile" | cut -d' ' -f1)"; then
+  sed "s/seu-subdominio.duckdns.org/$DOMAIN/" Caddyfile > "$caddyfile"
+elif ! grep -qF "$DOMAIN {" "$caddyfile"; then
+  echo ">> $caddyfile já foi editado e não tem $DOMAIN: mantido como está. Acrescente o bloco de deploy/Caddyfile à mão."
+fi
 systemctl reload caddy || systemctl restart caddy
 
 # App user, service, env file
