@@ -62,6 +62,10 @@ No Início, o bloco "Orçamento · compras" abre na semana e no mês atuais; o b
 o cartão no mês em que a fatura vence. As setas ‹ › do cartão da semana voltam semana a semana (`/?semana=AAAA-MM-DD`), e
 "Semanas anteriores" lista as 8 semanas até a escolhida, com quanto sobrou ou passou da cota (a partir da semana do
 primeiro lançamento). Toda semana usa a meta de hoje: o app não guarda o histórico da meta. No MCP, `get_budget_weeks`.
+
+O cartão do mês também tem setas (`/?orcamento=AAAA-MM`), que abrem um mês fechado com o gráfico dele e sem projeção, e
+"Meses anteriores" lista até 12 meses com o total comprado, quanto sobrou ou passou e se ficou dentro da meta, também
+pela meta de hoje e a partir do mês do primeiro lançamento. No MCP, `get_budget_months`.
 Cálculo em `internal/finance/budget.go`.
 
 ## Open Finance (Pluggy)

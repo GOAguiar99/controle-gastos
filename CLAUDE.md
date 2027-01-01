@@ -150,10 +150,11 @@ the profile. That route skips the session and cross-origin middleware; the secre
 
 Budget (`internal/finance/budget.go`, `internal/app/budget.go`): ledger setting `budget_monthly_cents`; purchases, not
 cash: `Entry.Variable()` on the purchase date, a parcelled purchase counted whole on parcel 1 (`budgetAmount`); fixed
-quota per whole Monday–Sunday week (`WeekQuota` = target × 12 ÷ 52). The home page always shows the current budget;
-the month selector only moves the "Caixa" block. Past weeks: `?semana=` (arrows on the week card) and the "Semanas
-anteriores" list (`Service.BudgetWeeks`, `finance.BudgetWeeks`), every week against today's target (its history is not
-kept). `get_budget`/`set_budget`/`get_budget_weeks` on MCP.
+quota per whole Monday–Sunday week (`WeekQuota` = target × 12 ÷ 52). The home page opens on the current budget;
+the month selector (`?mes=`) only moves the "Caixa" block. Past months: `?orcamento=AAAA-MM` (arrows on the month card) and the
+"Meses anteriores" list (`Service.BudgetMonths`, closed months have no projection). Past weeks: `?semana=` (arrows on the week card) and the "Semanas
+anteriores" list (`Service.BudgetWeeks`, `finance.BudgetWeeks`), every week and month against today's target (its history is not
+kept). `get_budget`/`set_budget`/`get_budget_weeks`/`get_budget_months` on MCP.
 Which expense categories count is per category (`categories.in_budget`, default on; "Reforma" starts off): an entry
 of an excluded category is `Entry.OffBudget`, out of both the budget and the spending forecast. The home page's
 "Como calculamos" (`BudgetBreakdown`) lists the month's purchases by category with a checkbox each;

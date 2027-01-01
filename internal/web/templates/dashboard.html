@@ -23,34 +23,39 @@
     {{with $.BudWeeks}}{{$w := .Week}}
     <article class="card budget-week{{if $w.Over}} over{{end}}{{if not $w.Current}} past{{end}}">
       <span class="kpi-label week-nav">
-        {{if .Prev.IsZero}}<span class="week-step off" aria-hidden="true">‹</span>{{else}}<a class="week-step" href="{{weekURL .Prev}}" aria-label="Semana anterior" title="Semana anterior">‹</a>{{end}}
+        {{if .Prev.IsZero}}<span class="week-step off" aria-hidden="true">‹</span>{{else}}<a class="week-step" href="{{budgetURL .Prev $.MonthSel}}" aria-label="Semana anterior" title="Semana anterior">‹</a>{{end}}
         <span>Semana <small class="muted">{{dm $w.Start}}–{{dm $w.End}}</small>{{if not $w.Current}} <small class="muted">· encerrada</small>{{end}}</span>
-        {{if not .Next.IsZero}}<a class="week-step" href="{{weekURL .Next}}" aria-label="Próxima semana" title="Próxima semana">›</a>{{end}}
+        {{if not .Next.IsZero}}<a class="week-step" href="{{budgetURL .Next $.MonthSel}}" aria-label="Próxima semana" title="Próxima semana">›</a>{{end}}
       </span>
       {{if $w.Over}}<strong class="budget-big negc">{{brl (abs $w.Remaining)}} <small>acima</small></strong>
       {{else}}<strong class="budget-big">{{brl $w.Remaining}} <small>{{if $w.Current}}resta{{else}}sobrou{{end}}</small></strong>{{end}}
-      <span class="kpi-sub">gasto {{brl $w.Spent}} de {{brl $w.Quota}}{{if not $w.Current}} · <a href="/#orcamento">voltar a esta semana</a>{{end}}</span>
+      <span class="kpi-sub">gasto {{brl $w.Spent}} de {{brl $w.Quota}}{{if not $w.Current}} · <a href="{{budgetURL noWeek $.MonthSel}}">voltar a esta semana</a>{{end}}</span>
       <div class="meter{{if $w.Over}} over{{end}}"><span style="width: {{barPct $w.Spent $w.Quota}}%"></span></div>
       <div class="spark week-bars" aria-hidden="true"><canvas id="chartWeek"></canvas></div>
       <p class="sr-only">Compras por dia da semana, de segunda a domingo; a linha marca a cota diária média.</p>
     </article>
     {{end}}
-    <article class="card budget-month{{if neg .Remaining}} over{{end}}">
-      <span class="kpi-label">Compras de {{.Month.LongLabel}} <button type="button" class="link small" data-dialog-open="dlg-meta" title="Mudar a meta">meta {{brl .Target}}</button></span>
+    <article class="card budget-month{{if neg .Remaining}} over{{end}}{{if .Closed}} past{{end}}">
+      <span class="kpi-label week-nav">
+        {{if $.BudMonths.Prev}}<a class="week-step" href="{{budgetURL $.WeekSel $.BudMonths.Prev}}" aria-label="Mês anterior do orçamento" title="Mês anterior">‹</a>{{else}}<span class="week-step off" aria-hidden="true">‹</span>{{end}}
+        <span>Compras de {{.Month.LongLabel}}{{if .Closed}} <small class="muted">· encerrado</small>{{end}} <button type="button" class="link small" data-dialog-open="dlg-meta" title="Mudar a meta">{{if .Closed}}meta atual{{else}}meta{{end}} {{brl .Target}}</button></span>
+        {{if $.BudMonths.Next}}<a class="week-step" href="{{budgetURL $.WeekSel $.BudMonths.Next}}" aria-label="Próximo mês do orçamento" title="Próximo mês">›</a>{{end}}
+      </span>
       {{if neg .Remaining}}<strong class="budget-big negc">{{brl (abs .Remaining)}} <small>acima</small></strong>
-      {{else}}<strong class="budget-big">{{brl .Remaining}} <small>resta</small></strong>{{end}}
-      <span class="kpi-sub">gasto {{brl .Spent}} de {{brl .Target}}</span>
+      {{else}}<strong class="budget-big">{{brl .Remaining}} <small>{{if .Closed}}sobrou{{else}}resta{{end}}</small></strong>{{end}}
+      <span class="kpi-sub">gasto {{brl .Spent}} de {{brl .Target}}{{if .Closed}} · <a href="{{budgetURL $.WeekSel 0}}">voltar a este mês</a>{{end}}</span>
       <div class="burnup" aria-hidden="true"><canvas id="chartBudget"></canvas></div>
-      <p class="sr-only">Compras acumuladas no mês contra o ritmo ideal até a meta de {{brl .Target}}; projeção de {{brl .Projected}} no fim do mês.</p>
-      <span class="kpi-sub{{if .Over}} warn-text{{end}}"><span class="legend-dash" aria-hidden="true"></span>ritmo da meta · Projeção {{brl .Projected}}{{if .Over}} · passa da meta{{end}}</span>
+      <p class="sr-only">Compras acumuladas no mês contra o ritmo ideal até a meta de {{brl .Target}}{{if not .Closed}}; projeção de {{brl .Projected}} no fim do mês{{end}}.</p>
+      {{if .Closed}}<span class="kpi-sub"><span class="legend-dash" aria-hidden="true"></span>ritmo da meta · {{template "budget-result" .}}</span>
+      {{else}}<span class="kpi-sub{{if .Over}} warn-text{{end}}"><span class="legend-dash" aria-hidden="true"></span>ritmo da meta · Projeção {{brl .Projected}}{{if .Over}} · passa da meta{{end}}</span>{{end}}
     </article>
   </div>
   {{with $.BudWeeks}}{{if gt (len .Weeks) 1}}
-  <details class="card budget-how budget-weeks" id="orc-semanas"{{if $.WeekPicked}} open{{end}}>
+  <details class="card budget-how budget-weeks" id="orc-semanas"{{if not $.WeekSel.IsZero}} open{{end}}>
     <summary>Semanas anteriores <span class="muted">· {{len .Weeks}} semanas até {{dm .Week.End}}</span></summary>
     <ul class="week-list">
       {{range $i, $w := .Weeks}}<li class="{{if eq $i 0}}sel{{end}}{{if $w.Over}} over{{end}}">
-        <a href="{{if $w.Current}}/#orcamento{{else}}{{weekURL $w.Start}}{{end}}"{{if eq $i 0}} aria-current="true"{{end}}>{{dm $w.Start}}–{{dm $w.End}}{{if $w.Current}} <small class="muted">esta semana</small>{{end}}</a>
+        <a href="{{if $w.Current}}{{budgetURL noWeek $.MonthSel}}{{else}}{{budgetURL $w.Start $.MonthSel}}{{end}}"{{if eq $i 0}} aria-current="true"{{end}}>{{dm $w.Start}}–{{dm $w.End}}{{if $w.Current}} <small class="muted">esta semana</small>{{end}}</a>
         <div class="meter{{if $w.Over}} over{{end}}"><span style="width: {{barPct $w.Spent $w.Quota}}%"></span></div>
         <span class="num">{{brl $w.Spent}} <small class="muted">de {{brl $w.Quota}}</small></span>
         <span class="num{{if $w.Over}} negc{{end}}">{{if $w.Over}}{{brl (abs $w.Remaining)}} acima{{else}}{{brl $w.Remaining}} {{if $w.Current}}resta{{else}}sobrou{{end}}{{end}}</span>
@@ -59,12 +64,28 @@
     <p class="hint">Cada semana vai de segunda a domingo, com a cota pela meta de hoje ({{brl $.Budget.Target}} por mês). Clique numa semana para ver os dias dela.</p>
   </details>
   {{end}}{{end}}
+  {{with $.BudMonths}}{{if gt (len .Months) 1}}
+  <details class="card budget-how budget-months" id="orc-meses"{{if $.MonthSel}} open{{end}}>
+    <summary>Meses anteriores <span class="muted">· {{if .Closed}}{{.Met}} de {{.Closed}} {{if eq .Closed 1}}mês fechado{{else}}meses fechados{{end}} dentro da meta{{else}}{{len .Months}} meses até {{.Month.Month.Label}}{{end}}</span></summary>
+    <ul class="week-list">
+      {{range $i, $m := .Months}}{{$over := neg $m.Remaining}}<li class="{{if eq $i 0}}sel{{end}}{{if $over}} over{{end}}">
+        <a href="{{if $m.Closed}}{{budgetURL $.WeekSel $m.Month}}{{else}}{{budgetURL $.WeekSel 0}}{{end}}"{{if eq $i 0}} aria-current="true"{{end}}>{{$m.Month.LongLabel}}{{if not $m.Closed}} <small class="muted">este mês</small>{{end}}</a>
+        <div class="meter{{if $over}} over{{end}}"><span style="width: {{barPct $m.Spent $m.Target}}%"></span></div>
+        <span class="num">{{brl $m.Spent}} <small class="muted">de {{brl $m.Target}}</small></span>
+        <span class="num{{if $over}} negc{{end}}">{{if $over}}{{brl (abs $m.Remaining)}} acima{{else}}{{brl $m.Remaining}} {{if $m.Closed}}sobrou{{else}}resta{{end}}{{end}}
+          <small class="month-result">{{if $m.Closed}}{{template "budget-result" $m}}{{else}}<span class="muted">em andamento</span>{{end}}</small></span>
+      </li>{{end}}
+    </ul>
+    <p class="hint">Todos os meses são comparados com a meta de hoje ({{brl $.Budget.Target}}): o app não guarda as metas antigas. Clique num mês para ver o gráfico dele.</p>
+  </details>
+  {{end}}{{end}}
   {{with $.BudHow}}
   <details class="card budget-how" id="orc-how">
     <summary>Como calculamos <span class="muted">· quais categorias contam</span></summary>
-    <p class="hint">O orçamento soma as <strong>compras do dia a dia</strong> de {{$.Budget.Month.LongLabel}} até hoje, cada uma na data em que foi feita (no cartão, antes da fatura; parcelada pelo valor total no dia da compra).
+    <p class="hint">O orçamento soma as <strong>compras do dia a dia</strong> de {{$.Budget.Month.LongLabel}}{{if not $.Budget.Closed}} até hoje{{end}}, cada uma na data em que foi feita (no cartão, antes da fatura; parcelada pelo valor total no dia da compra).
       Contas fixas, recorrências e parcelas de dívida nunca entram: já estão no fluxo. Desmarque as categorias que não são do dia a dia (como uma reforma); elas saem também da previsão de gastos.</p>
     <form method="post" action="/orcamento/categorias">
+      {{if $.MonthSel}}<input type="hidden" name="orcamento" value="{{$.MonthSel}}">{{end}}
       <ul class="budget-cats">
         {{range .Rows}}<li class="{{if not .InBudget}}off{{end}}">
           <label class="check"><input type="checkbox" name="in" value="{{.ID}}" {{if .InBudget}}checked{{end}} data-autosubmit-check> {{.Name}}</label>
@@ -280,6 +301,9 @@
   </form>
 </dialog>
 {{end}}
+
+{{/* whether a closed month kept to the target */}}
+{{define "budget-result"}}{{if not .Spent}}<span class="muted">sem compras</span>{{else if neg .Remaining}}<span class="negc">passou da meta</span>{{else}}<span class="pos">dentro da meta</span>{{end}}{{end}}
 
 {{define "flow-total"}}
 <tr data-when="{{.When}}"><td><strong>{{.Label}}</strong></td><td class="opt"></td><td class="num pos"><strong>{{brl .T.In}}</strong></td>

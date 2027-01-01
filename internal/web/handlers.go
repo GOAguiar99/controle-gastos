@@ -154,15 +154,27 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_, hasData, _ := svcOf(r).Store().FirstTxDate()
-	budget, err := svcOf(r).Budget(0) // the budget is always now: purchases, not the month on screen
+	// the budget's months: the chosen one (?orcamento=, this month by default) and the ones
+	// before it. Purchases, so it never follows the cash block's month (?mes=)
+	monthSel, _ := finance.ParseMonth(r.URL.Query().Get("orcamento"))
+	months, err := svcOf(r).BudgetMonths(monthSel, budgetHistMonths)
+	if app.IsValidation(err) { // a future month: this one
+		monthSel = 0
+		months, err = svcOf(r).BudgetMonths(0, budgetHistMonths)
+	}
 	if err != nil {
 		s.fail(w, err)
 		return
+	}
+	budget := app.BudgetView{Set: months.Set}
+	if months.Set {
+		budget.Budget = months.Month()
 	}
 	// the budget's weeks: the chosen one (?semana=, this week by default) and the ones before it
 	weekSel, _ := finance.ParseDate(r.URL.Query().Get("semana"))
 	weeks, err := svcOf(r).BudgetWeeks(weekSel, budgetHistWeeks)
 	if app.IsValidation(err) { // a future or broken date: this week
+		weekSel = time.Time{}
 		weeks, err = svcOf(r).BudgetWeeks(time.Time{}, budgetHistWeeks)
 	}
 	if err != nil {
@@ -171,7 +183,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 	}
 	var budHow page // how the budget is computed, with the categories that count
 	if budget.Set {
-		bd, err := svcOf(r).BudgetBreakdown(0)
+		bd, err := svcOf(r).BudgetBreakdown(budget.Month)
 		if err != nil {
 			s.fail(w, err)
 			return
@@ -277,7 +289,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 
 	s.render(w, r, "dashboard", page{
 		"Title": "Início", "Month": sel, "Prev": sel.Add(-1), "Next": sel.Add(1), "Current": cur, "Welcome": !hasData, "Budget": budget, "BudHow": budHow,
-		"BudWeeks": weeks, "WeekPicked": !weekSel.IsZero(),
+		"BudWeeks": weeks, "WeekSel": weekSel, "BudMonths": months, "MonthSel": monthSel,
 		"Today": today, "Sum": selSum, "HasCards": svcOf(r).CardsEnabled(), "Snap": o.Snapshot, "Flow": flow, "Cash": o.Cash,
 		"FlowRows": rows, "PastTot": pastTot, "NextTot": nextTot,
 		"PastN": len(pastRows), "NextN": len(nextRows),
@@ -339,8 +351,24 @@ func (c *budChart) setWeek(w finance.BudgetWeek) {
 	c.WeekPast = !w.Current
 }
 
-// weekURL is the home page on budget week ws.
-func weekURL(ws time.Time) string { return "/?semana=" + ws.Format("2006-01-02") + "#orcamento" }
+// budgetHistMonths is how many months the home page's budget history lists.
+const budgetHistMonths = 12
+
+// budgetURL is the home page on budget week ws and budget month m (zero: the
+// current one), so stepping through one keeps the other.
+func budgetURL(ws time.Time, m finance.Month) string {
+	q := url.Values{}
+	if !ws.IsZero() {
+		q.Set("semana", ws.Format("2006-01-02"))
+	}
+	if m != 0 {
+		q.Set("orcamento", m.String())
+	}
+	if len(q) == 0 {
+		return "/#orcamento"
+	}
+	return "/?" + q.Encode() + "#orcamento"
+}
 
 // comBar is one stacked bar series of the monthly flow chart.
 type comBar struct {

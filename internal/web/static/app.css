@@ -1195,10 +1195,14 @@ dialog.dlg h2 { margin: 0 0 8px; font-size: 1.1rem; }
 .week-list li.sel { background: var(--soft); border-radius: 6px; }
 .week-list li.sel a { font-weight: 600; }
 .week-list .meter { margin: 0; }
+.week-list .month-result { display: block; }
 .week-list .num { font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
 @media (max-width: 600px) {
-  .week-list li { grid-template-columns: 1fr auto; }
+  .week-list li { grid-template-columns: minmax(0, 1fr) auto; }
   .week-list .meter { grid-column: 1 / -1; order: 3; }
+  /* the amounts don't wrap: what is left takes its own line, or the row outgrows the card */
+  .week-list .num:last-child { grid-column: 1 / -1; }
+  .week-list .month-result { float: left; line-height: inherit; }
 }
 
 /* Perfil → Categorias */

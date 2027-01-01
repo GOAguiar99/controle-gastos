@@ -1,5 +1,5 @@
-// Home page: the budget's pace charts (drawn once: the budget is always the
-// current month) and the month area below it — cash KPIs, projected balance,
+// Home page: the budget's pace charts (drawn once: another budget month or
+// week is a page load) and the month area below it — cash KPIs, projected balance,
 // categories and the flow card — which changes months in place, without
 // reloading the page or the budget.
 (function () {

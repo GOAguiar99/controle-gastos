@@ -253,3 +253,63 @@ func TestHomeBudgetWeeks(t *testing.T) {
 		}
 	}
 }
+
+func TestHomeBudgetMonths(t *testing.T) {
+	ts, client, env := newTestServer(t) // today: 2026-11-16
+	env.mustLogin(t, client, anaUser)
+	if p := string(mustGet(t, client, ts.URL+"/?orcamento=2026-10")); !strings.Contains(p, "Definir meta") || strings.Contains(p, "orc-meses") {
+		t.Fatal("no target: only the call to set one")
+	}
+	post(t, client, ts.URL+"/config/orcamento", url.Values{"budget": {"5.000,00"}, "back": {"/"}}, http.StatusSeeOther)
+	if p := string(mustGet(t, client, ts.URL+"/")); strings.Contains(p, "orc-meses") || strings.Contains(p, "Mês anterior do orçamento") {
+		t.Error("no transactions: no months to go back to")
+	}
+	for date, amount := range map[string]string{"2026-08-05": "1.000,00", "2026-10-07": "5.300,00", "2026-11-03": "200,00"} {
+		post(t, client, ts.URL+"/lancamentos", url.Values{"kind": {"expense"}, "date": {date}, "amount": {amount}, "new_category": {"Mercado"}}, http.StatusSeeOther)
+	}
+
+	home := string(mustGet(t, client, ts.URL+"/"))
+	for _, want := range []string{`href="/?orcamento=2026-10#orcamento"`, "Meses anteriores", "1 de 2 meses fechados dentro da meta", "Agosto de 2026", string(brl(30000)) + " acima",
+		"dentro da meta", "passou da meta", "sem compras", "não guarda as metas antigas", "Projeção"} {
+		if !strings.Contains(home, want) {
+			t.Errorf("home: missing %q", want)
+		}
+	}
+	if strings.Contains(home, "Próximo mês do orçamento") || strings.Contains(home, "encerrado") || strings.Contains(home, "Julho de 2026") || strings.Contains(home, `id="orc-meses" open`) {
+		t.Error("this month: no next month, nothing before the first transaction")
+	}
+
+	// a closed month: its card and chart, no projection, both arrows and the way back
+	oct := string(mustGet(t, client, ts.URL+"/?orcamento=2026-10"))
+	for _, want := range []string{"Compras de Outubro de 2026", "encerrado", "meta atual", `href="/?orcamento=2026-09#orcamento"`, `href="/?orcamento=2026-11#orcamento"`,
+		"voltar a este mês", `id="orc-meses" open`, `"days":31`, `name="orcamento" value="2026-10"`, "16/11–22/11"} {
+		if !strings.Contains(oct, want) {
+			t.Errorf("october: missing %q", want)
+		}
+	}
+	if strings.Contains(oct, "Projeção ") || strings.Contains(oct, "projeção de ") {
+		t.Error("a closed month has no projection")
+	}
+	// the first month: nothing to go back to
+	if aug := string(mustGet(t, client, ts.URL+"/?orcamento=2026-08")); !strings.Contains(aug, "Compras de Agosto de 2026") || strings.Contains(aug, "Mês anterior do orçamento") {
+		t.Error("first month: should not go back")
+	}
+	// the week and the month are chosen apart: each keeps the other
+	both := string(mustGet(t, client, ts.URL+"/?semana=2026-11-02&orcamento=2026-10"))
+	for _, want := range []string{"02/11–08/11", "Compras de Outubro de 2026", `href="/?orcamento=2026-09&amp;semana=2026-11-02#orcamento"`, `href="/?orcamento=2026-10&amp;semana=2026-11-09#orcamento"`} {
+		if !strings.Contains(both, want) {
+			t.Errorf("week and month: missing %q", want)
+		}
+	}
+	// a future or broken month falls back to this one
+	for _, q := range []string{"2026-12", "abc"} {
+		if p := string(mustGet(t, client, ts.URL+"/?orcamento="+q)); !strings.Contains(p, "Compras de Novembro de 2026") || strings.Contains(p, "encerrado") {
+			t.Errorf("orcamento=%s: not this month", q)
+		}
+	}
+	// the categories checklist comes back to the month on screen
+	res, _ := client.PostForm(ts.URL+"/orcamento/categorias", url.Values{"orcamento": {"2026-10"}})
+	if loc := res.Header.Get("Location"); loc != "/?orcamento=2026-10#orc-how" {
+		t.Errorf("categories: back to %q", loc)
+	}
+}

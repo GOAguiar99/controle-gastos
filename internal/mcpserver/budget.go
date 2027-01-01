@@ -67,6 +67,46 @@ func (t *tools) setBudget(ctx context.Context, req *mcp.CallToolRequest, in setB
 	return t.getBudget(ctx, req, budgetIn{})
 }
 
+type budgetMonthsIn struct {
+	Month  string `json:"month,omitempty" jsonschema:"mês mais recente a mostrar, AAAA-MM; padrão: mês atual"`
+	Months int    `json:"months,omitempty" jsonschema:"quantos meses voltar, 1 a 36; padrão 12"`
+}
+
+type budgetMonthOut struct {
+	Month     string   `json:"month"`
+	Target    moneyOut `json:"target" jsonschema:"a meta atual (o app não guarda as metas antigas)"`
+	Spent     moneyOut `json:"spent" jsonschema:"compras do dia a dia do mês (até hoje no mês atual)"`
+	Remaining moneyOut `json:"remaining" jsonschema:"meta menos compras (negativo = acima da meta)"`
+	Over      bool     `json:"over" jsonschema:"as compras passaram da meta"`
+	Current   bool     `json:"current" jsonschema:"o mês de hoje (ainda em andamento)"`
+}
+
+type budgetMonthsOut struct {
+	Set    bool             `json:"set" jsonschema:"a carteira tem meta; false = orçamento desligado (set_budget)"`
+	Months []budgetMonthOut `json:"months,omitempty" jsonschema:"do mais recente para o mais antigo"`
+}
+
+func (t *tools) getBudgetMonths(ctx context.Context, _ *mcp.CallToolRequest, in budgetMonthsIn) (*mcp.CallToolResult, budgetMonthsOut, error) {
+	m, err := month(in.Month)
+	if err != nil {
+		return nil, budgetMonthsOut{}, err
+	}
+	n := in.Months
+	if n == 0 {
+		n = 12
+	}
+	v, err := t.svcFor(ctx).BudgetMonths(m, n)
+	if err != nil {
+		return nil, budgetMonthsOut{}, toolErr(err)
+	}
+	out := budgetMonthsOut{Set: v.Set}
+	for _, b := range v.Months {
+		out.Months = append(out.Months, budgetMonthOut{Month: b.Month.String(), Target: money(b.Target),
+			Spent: money(b.Spent), Remaining: money(b.Remaining), Over: b.Remaining < 0, Current: !b.Closed})
+	}
+	return nil, out, nil
+}
+
 type budgetWeeksIn struct {
 	Week  string `json:"week,omitempty" jsonschema:"qualquer dia da semana mais recente a mostrar, AAAA-MM-DD; padrão: esta semana"`
 	Weeks int    `json:"weeks,omitempty" jsonschema:"quantas semanas voltar, 1 a 52; padrão 8"`

@@ -89,7 +89,11 @@ func (s *Server) budgetCategories(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	http.Redirect(w, r, "/#orc-how", http.StatusSeeOther)
+	to := "/#orc-how"
+	if m, err := finance.ParseMonth(r.FormValue("orcamento")); err == nil { // stay on the month on screen
+		to = "/?orcamento=" + m.String() + "#orc-how"
+	}
+	http.Redirect(w, r, to, http.StatusSeeOther)
 }
 
 // budgetRow is one expense category in the home page's "how it's computed".

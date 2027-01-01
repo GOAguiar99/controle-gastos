@@ -124,4 +124,20 @@ func TestBudgetTools(t *testing.T) {
 	}
 	call(t, cs, "get_budget_weeks", map[string]any{"week": "2026-11-30"}, nil, true)
 	call(t, cs, "get_budget_weeks", map[string]any{"weeks": 60}, nil, true)
+
+	// month by month
+	if _, err := svc.AddTx(app.TxIn{Kind: finance.Expense, Date: time.Date(2026, 9, 11, 0, 0, 0, 0, time.UTC), Amount: 600000,
+		Category: app.CategoryRef{Name: "Alimentação"}, Payment: finance.Pix}); err != nil {
+		t.Fatal(err)
+	}
+	var m budgetMonthsOut
+	call(t, cs, "get_budget_months", nil, &m, false)
+	if len(m.Months) != 3 /* nothing before September */ || !m.Months[0].Current || m.Months[0].Month != "2026-11" || m.Months[0].Spent.Cents != 200000 || m.Months[0].Over {
+		t.Fatalf("months: %+v", m)
+	}
+	if p := m.Months[2]; p.Month != "2026-09" || p.Current || !p.Over || p.Target.Cents != 520000 || p.Remaining.Cents != -80000 {
+		t.Fatalf("september: %+v", p)
+	}
+	call(t, cs, "get_budget_months", map[string]any{"month": "2026-12"}, nil, true)
+	call(t, cs, "get_budget_months", map[string]any{"months": 60}, nil, true)
 }
